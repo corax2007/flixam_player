@@ -5,6 +5,8 @@ import 'services/user_prefs.dart';
 import 'services/availability_service.dart';
 import 'person_page.dart';
 import 'services/theme_service.dart';
+import 'services/settings_service.dart';
+import 'widgets/detail_variants.dart';
 
 /// Vollbild-Details zu einem Film/einer Serie (TMDB).
 class DetailPage extends StatefulWidget {
@@ -296,8 +298,124 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
+  DetailVm _buildDetailVm(String title) {
+    final d = details ?? {};
+    final item = widget.item;
+    return DetailVm(
+      title: title,
+      backdrop: d['backdrop_url']?.toString() ??
+          item['backdrop_url']?.toString() ?? '',
+      poster: d['poster_url']?.toString() ??
+          item['poster_url']?.toString() ?? '',
+      overview: d['overview']?.toString() ??
+          item['overview']?.toString() ?? '',
+      tagline: d['tagline']?.toString() ?? '',
+      genres: (d['genres'] as List?) ?? const [],
+      cast: (d['cast'] as List?) ?? const [],
+      seasons: (d['seasons'] as List?) ?? const [],
+      runtime: (d['runtime'] as num?)?.toInt() ?? 0,
+      rating: myRating,
+      favorite: prefs.isFavorite(item),
+      seen: prefs.isSeen(item),
+      sources: availableSources,
+      sourcesLoading: availableSources == null,
+      trailerKey: d['trailer']?.toString().isNotEmpty ?? false
+          ? d['trailer'].toString()
+          : null,
+      details: d,
+      item: item,
+      onPlay: (url, t) => widget.onPlay(url, t),
+      onPlayEpisode: (ep) {
+        final epTitle = ep['title']?.toString() ?? 'Folge';
+        if (widget.onPlayFromHere != null) {
+          final queue = _followingEpisodes(ep, sameSeasonOnly: true);
+          if (queue.isNotEmpty) {
+            widget.onPlayFromHere?.call(_episodesWithShow(queue));
+            return;
+          }
+        }
+        widget.onPlay(
+          ep['url']?.toString() ?? '',
+          epTitle,
+          resume: prefs.positionFor(epTitle) > 30,
+        );
+      },
+      onTrailer: () async {
+        final key = d['trailer']?.toString() ?? '';
+        if (key.isEmpty) return;
+        await Clipboard.setData(
+          ClipboardData(text: 'https://www.youtube.com/watch?v=$key'),
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Trailer-Link kopiert')),
+        );
+      },
+      onFavorite: () async {
+        await prefs.toggleFavorite(widget.item);
+        widget.onChanged?.call();
+        if (mounted) setState(() {});
+      },
+      onSeen: () async {
+        await prefs.toggleSeen(widget.item);
+        if (mounted) setState(() {});
+      },
+      onRate: (i) async {
+        setState(() => myRating = i);
+        await prefs.setRating(title, i);
+        widget.onChanged?.call();
+      },
+      onNote: (v) => prefs.setNote(title, v),
+      onTagsChanged: () {
+        widget.onChanged?.call();
+        if (mounted) setState(() {});
+      },
+      onCastTap: (c) {
+        final rawId = c['id'];
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PersonPage(
+              personId: rawId is int
+                  ? rawId
+                  : int.tryParse(rawId?.toString() ?? ''),
+              name: c['name']?.toString() ?? '',
+              api: widget.api,
+              onOpen: (personItem) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DetailPage(
+                      item: personItem,
+                      api: widget.api,
+                      onPlay: widget.onPlay,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      },
+      currentNote: () => prefs.noteFor(title),
+      currentTags: () => prefs
+          .noteFor(title)
+          .split(',')
+          .map((t) => t.trim())
+          .toSet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final design = AppSettings.load().detailDesign;
+    if (design != 0) {
+      final d0 = details ?? {};
+      final title = d0['title']?.toString() ??
+          widget.item['title']?.toString() ?? 'Details';
+      if (!loading) {
+        return buildDetailVariant(context, _buildDetailVm(title), design);
+      }
+    }
+
     final d = details ?? {};
     final title = d['title']?.toString() ??
         widget.item['title']?.toString() ?? 'Details';

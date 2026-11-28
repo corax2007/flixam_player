@@ -1435,6 +1435,87 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
+            _settingsCard(
+              title: 'Detailansicht-Design',
+              child: Column(
+                children: [
+                  for (final entry in [
+                    [0, 'Original', 'Bestehendes Design unverändert'],
+                    [1, 'Cinematic', 'Filmisch, großes Backdrop, Gold-Akzente'],
+                    [2, 'Minimal', 'Kompakt, wenige Leerräume'],
+                    [3, 'Glass Premium', 'Glasmorphism mit dezentem Blur'],
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: InkWell(
+                        onTap: () async {
+                          setState(() =>
+                              appSettings.detailDesign = entry[0] as int);
+                          await appSettings.save();
+                          settingsRevision.value++;
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: appSettings.detailDesign == entry[0]
+                                ? const Color(0xFFD4AF6E).withValues(alpha: 0.16)
+                                : const Color(0xFF171512),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: appSettings.detailDesign == entry[0]
+                                  ? const Color(0xFFD4AF6E)
+                                  : const Color(0x29D4AF6E),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      const Color(0xFFD4AF6E).withValues(alpha: 0.7),
+                                      const Color(0xFF0E0D0B),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      entry[1] as String,
+                                      style: const TextStyle(
+                                        color: Color(0xFFF3EFEA),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      entry[2] as String,
+                                      style: const TextStyle(
+                                        color: Color(0xFF9A9287),
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (appSettings.detailDesign == entry[0])
+                                const Icon(Icons.check_circle,
+                                    color: Color(0xFFD4AF6E), size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         );
       case 1:
