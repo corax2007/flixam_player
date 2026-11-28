@@ -5177,6 +5177,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _resetToDefault() {
+    _stopZap();
+    _activateView('home');
+    searchCtrl.clear();
+    yearCtrl.clear();
+    liveSearchCtrl.clear();
+    selectedGenre = null;
+    fskFilter = 'Alle';
+    monthFilter = 'Alle';
+    sortOrder = 'Standard';
+    filterType = '';
+    setState(() {
+      showViewPanel = false;
+      _fullSections.clear();
+    });
+    _filterRequest++;
+    _refreshFilteredViews(_filterRequest);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Zurück zur Standardansicht')),
+      );
+    }
+  }
+
   bool get _noSpecialView =>
       !showFavorites &&
       !showSourceEpisodes &&
@@ -5429,6 +5453,25 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFD4AF6E),
+                  side: const BorderSide(color: Color(0x29D4AF6E)),
+                  minimumSize: const Size(0, 36),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: _resetToDefault,
+                icon: const Icon(Icons.restart_alt, size: 16),
+                label: const Text('Reset', style: TextStyle(fontSize: 11)),
+              ),
+            ),
+          ),
           if (!Platform.isAndroid)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
