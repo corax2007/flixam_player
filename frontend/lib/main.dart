@@ -10,6 +10,7 @@ import 'services/process_manager.dart';
 import 'services/api_service.dart';
 import 'services/settings_service.dart';
 import 'services/theme_service.dart';
+import 'widgets/home_variants.dart';
 import 'services/user_prefs.dart';
 import 'services/browser_resolver.dart';
 import 'services/availability_service.dart';
@@ -1294,6 +1295,8 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => _buildSettingsScreen(),
       ),
     );
+    // Designwechsel soll ohne App-Neustart sofort auf der Startseite wirken.
+    if (mounted) setState(() {});
   }
 
   Widget _settingsRail() {
@@ -1506,6 +1509,85 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               ),
                               if (appSettings.detailDesign == entry[0])
+                                const Icon(Icons.check_circle,
+                                    color: Color(0xFFD4AF6E), size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            _settingsCard(
+              title: 'Home-Design',
+              child: Column(
+                children: [
+                  for (final entry in [
+                    [0, 'Original', 'Bestehendes Home unverändert'],
+                    [1, 'Minimal', 'Kompakte Bühne mit Symbolleiste und zwei Spalten'],
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: InkWell(
+                        onTap: () async {
+                          setState(() =>
+                              appSettings.homeDesign = entry[0] as int);
+                          await appSettings.save();
+                          settingsRevision.value++;
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: appSettings.homeDesign == entry[0]
+                                ? const Color(0xFFD4AF6E).withValues(alpha: 0.16)
+                                : const Color(0xFF171512),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: appSettings.homeDesign == entry[0]
+                                  ? const Color(0xFFD4AF6E)
+                                  : const Color(0x29D4AF6E),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(8),
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      const Color(0xFFD4AF6E).withValues(alpha: 0.7),
+                                      const Color(0xFF0E0D0B),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      entry[1] as String,
+                                      style: const TextStyle(
+                                        color: Color(0xFFF3EFEA),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    Text(
+                                      entry[2] as String,
+                                      style: const TextStyle(
+                                        color: Color(0xFF9A9287),
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (appSettings.homeDesign == entry[0])
                                 const Icon(Icons.check_circle,
                                     color: Color(0xFFD4AF6E), size: 18),
                             ],
@@ -4987,6 +5069,107 @@ class _HomePageState extends State<HomePage> {
     ];
   }
 
+  Widget _buildMinimalHome() {
+    final sections = ((homeData?['sections'] as List?) ?? []);
+    final heroes = <Map<String, dynamic>>[];
+    void addHero(dynamic raw) {
+      if (raw is! Map) return;
+      final map = raw.cast<String, dynamic>();
+      if ((map['backdrop_url']?.toString() ?? '').isEmpty) return;
+      if (heroes.any((h) => h['title'] == map['title'])) return;
+      heroes.add(map);
+    }
+    if (heroItem is Map) addHero(heroItem);
+    addHero(homeData?['hero']);
+    for (final section in sections.take(4)) {
+      if (section is! Map) continue;
+      for (final raw in ((section['items'] as List?) ?? []).take(10)) {
+        addHero(raw);
+      }
+      if (heroes.length >= 8) break;
+    }
+
+    return MinimalHomeView(
+      vm: HomeVm(
+        data: homeData,
+        resume: _resumeItems(),
+        favorites: prefs.favoriteList(),
+        downloads: downloadItems.length,
+        playlist: prefs.playlist.length,
+        loading: loading,
+        heroItem: heroItem is Map
+            ? (heroItem as Map).cast<String, dynamic>()
+            : null,
+        heroSources: heroSources,
+        heroSourcesLoading: heroSourcesLoading,
+        trailerKey: heroTrailerKey,
+        activeView: 'home',
+        positionFor: (t) => prefs.positionFor(t),
+        onOpenDetail: (item) {
+          setState(() {
+            selectedItem = item;
+          });
+          _showDetail();
+        },
+        onPlay: (url, title, {resume = false}) => _play(url, title, resume: resume),
+        onHeroPlay: (item, url, label) {
+          if (url != null && label != null) {
+            _onHeroSource(url, label, item);
+          } else {
+            _play(item['url']?.toString() ?? '',
+                item['title']?.toString() ?? '');
+          }
+        },
+        onHeroChanged: (item) {
+          setState(() {
+            heroItem = item;
+            heroSources = [];
+            heroTrailerKey = null;
+          });
+          _loadHeroSources(item['title']?.toString() ?? '');
+          _loadHeroTrailer(item);
+        },
+        onTrailer: (key, title) => _openTrailer(key, title),
+        onSearch: (query) async {
+          searchCtrl.text = query;
+          await _search();
+        },
+        onSettings: _showSettings,
+        onNavigate: (view) {
+          switch (view) {
+            case 'home':
+              _goHome();
+              break;
+            case 'series':
+              _toggleNewSeries();
+              break;
+            case 'downloads':
+              _toggleDownloads();
+              break;
+            case 'playlist':
+              _togglePlaylist();
+              break;
+            case 'resume':
+              _toggleResume();
+              break;
+            default:
+              _activateView(view);
+          }
+        },
+        onDownload: (item) async {
+          final title = item['title']?.toString() ?? '';
+          final r = await api.startDownload(item['url']?.toString() ?? '', title);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(r['ok'] == true
+                ? 'Download gestartet: $title'
+                : 'Download fehlgeschlagen: ${r['error'] ?? ''}'),
+          ));
+        },
+      ),
+    );
+  }
+
   List<Widget> _buildHomeSlivers() {
     if (selectedProviderId != null) {
       final visible = providerMovies.where((i) {
@@ -5952,7 +6135,12 @@ class _HomePageState extends State<HomePage> {
         body: Stack(
         children: [
           if (Platform.isAndroid) BrowserResolver.instance.buildHiddenView(),
-          if (appSettings.layout == 1 && !Platform.isAndroid)
+          if (appSettings.homeDesign == 1 &&
+              showHome &&
+              !showPlayer &&
+              selectedProviderId == null)
+            Positioned.fill(child: _buildMinimalHome())
+          else if (appSettings.layout == 1 && !Platform.isAndroid)
             Positioned.fill(
               child: Stack(
                 children: [

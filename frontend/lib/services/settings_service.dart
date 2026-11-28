@@ -16,6 +16,7 @@ class AppSettings {
   int availabilityMode;
   int viewMode;
   int detailDesign;
+  int homeDesign;
   String backendUrl;
 
   static const String defaultBackendUrl = String.fromEnvironment(
@@ -37,6 +38,7 @@ class AppSettings {
     this.availabilityMode = 0,
     this.viewMode = 0,
     this.detailDesign = 0,
+    this.homeDesign = 0,
     this.backendUrl = defaultBackendUrl,
   });
 
@@ -67,6 +69,7 @@ class AppSettings {
           availabilityMode: (map['availabilityMode'] as num?)?.toInt() ?? 0,
           viewMode: (map['viewMode'] as num?)?.toInt() ?? 0,
           detailDesign: (map['detailDesign'] as num?)?.toInt() ?? 0,
+          homeDesign: (map['homeDesign'] as num?)?.toInt() ?? 0,
           backendUrl: map['backendUrl']?.toString().isNotEmpty ?? false
               ? map['backendUrl'].toString()
               : defaultBackendUrl,
@@ -92,6 +95,7 @@ class AppSettings {
         'availabilityMode': availabilityMode,
         'viewMode': viewMode,
         'detailDesign': detailDesign,
+        'homeDesign': homeDesign,
         'backendUrl': backendUrl,
       }));
     } catch (_) {}
