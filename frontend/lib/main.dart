@@ -1286,20 +1286,24 @@ class _HomePageState extends State<HomePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: searchCtrl,
-          decoration: const InputDecoration(
-            hintText: 'Titel suchen...',
-            isDense: true,
-            prefixIcon: Icon(Icons.search, size: 18),
+        // Auf Fire TV darf die Suche nicht im Einstellungsdialog liegen:
+        // Der D-Pad landet sonst sofort auf dem Suchen-Button.
+        if (!Platform.isAndroid) ...[
+          TextField(
+            controller: searchCtrl,
+            decoration: const InputDecoration(
+              hintText: 'Titel suchen...',
+              isDense: true,
+              prefixIcon: Icon(Icons.search, size: 18),
+            ),
+            onSubmitted: (_) => _search(),
           ),
-          onSubmitted: (_) => _search(),
-        ),
-        const SizedBox(height: 6),
+          const SizedBox(height: 6),
+        ],
         Row(
           children: [
             SizedBox(
-              width: 100,
+              width: Platform.isAndroid ? 180 : 100,
               child: TextField(
                 controller: yearCtrl,
                 decoration: const InputDecoration(
@@ -1311,17 +1315,19 @@ class _HomePageState extends State<HomePage> {
                 onChanged: (_) => _onFilterChanged(),
               ),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  _search();
-                },
-                icon: const Icon(Icons.search, size: 16),
-                label: const Text('Suchen'),
+            if (!Platform.isAndroid) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    _search();
+                  },
+                  icon: const Icon(Icons.search, size: 16),
+                  label: const Text('Suchen'),
+                ),
               ),
-            ),
+            ],
           ],
         ),
         const SizedBox(height: 8),
@@ -1499,7 +1505,10 @@ class _HomePageState extends State<HomePage> {
       case 0:
         return Column(
           children: [
-            _settingsCard(title: 'Suche & Filter', child: _settingsFilters()),
+            _settingsCard(
+              title: Platform.isAndroid ? 'Filter' : 'Suche & Filter',
+              child: _settingsFilters(),
+            ),
             _settingsCard(
               title: 'Layout',
               child: Row(
