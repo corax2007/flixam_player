@@ -1526,6 +1526,7 @@ class _HomePageState extends State<HomePage> {
                   for (final entry in [
                     [0, 'Original', 'Bestehendes Home unverändert'],
                     [1, 'Minimal', 'Kompakte Bühne mit Symbolleiste und zwei Spalten'],
+                    [2, 'Glass Premium', 'Transparente Glaskarten mit dezentem Blur'],
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -5069,7 +5070,7 @@ class _HomePageState extends State<HomePage> {
     ];
   }
 
-  Widget _buildMinimalHome() {
+  Widget _buildHomeVariant(int variant) {
     final sections = ((homeData?['sections'] as List?) ?? []);
     final heroes = <Map<String, dynamic>>[];
     void addHero(dynamic raw) {
@@ -5089,8 +5090,8 @@ class _HomePageState extends State<HomePage> {
       if (heroes.length >= 8) break;
     }
 
-    return MinimalHomeView(
-      vm: HomeVm(
+    return buildHomeVariant(
+      HomeVm(
         data: homeData,
         resume: _resumeItems(),
         favorites: prefs.favoriteList(),
@@ -5167,6 +5168,7 @@ class _HomePageState extends State<HomePage> {
           ));
         },
       ),
+      variant,
     );
   }
 
@@ -6135,11 +6137,12 @@ class _HomePageState extends State<HomePage> {
         body: Stack(
         children: [
           if (Platform.isAndroid) BrowserResolver.instance.buildHiddenView(),
-          if (appSettings.homeDesign == 1 &&
+          if (appSettings.homeDesign >= 1 &&
+              appSettings.homeDesign <= 2 &&
               showHome &&
               !showPlayer &&
               selectedProviderId == null)
-            Positioned.fill(child: _buildMinimalHome())
+            Positioned.fill(child: _buildHomeVariant(appSettings.homeDesign))
           else if (appSettings.layout == 1 && !Platform.isAndroid)
             Positioned.fill(
               child: Stack(

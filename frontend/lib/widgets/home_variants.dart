@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'tv_focusable.dart';
 
@@ -58,18 +59,29 @@ const _gold = Color(0xFFD4AF6E);
 const _text = Color(0xFFF3EFEA);
 const _muted = Color(0xFF9A9287);
 const _panel = Color(0x141B2030);
+const _glassPanel = Color(0x99212A3C);
+const _glassBorder = Color(0x66D4AF6E);
+
+/// Wählt die Home-Designvariante. 1 = Minimal, 2 = Glass Premium.
+Widget buildHomeVariant(HomeVm vm, int variant) =>
+    MinimalHomeView(vm: vm, glass: variant == 2);
 
 /// Kompaktes „Minimal“-Home-Design: linke Symbolleiste, zentrale Bühne mit
 /// Hero und Empfehlungen, rechte Spalte mit Trailern und Fortsetzen-Liste.
 class MinimalHomeView extends StatefulWidget {
   final HomeVm vm;
-  const MinimalHomeView({super.key, required this.vm});
+  final bool glass;
+  const MinimalHomeView({super.key, required this.vm, this.glass = false});
 
   @override
   State<MinimalHomeView> createState() => _MinimalHomeViewState();
 }
 
 class _MinimalHomeViewState extends State<MinimalHomeView> {
+  bool get _g => widget.glass;
+  Color get _surface => _g ? _glassPanel : _panel;
+  Color get _line => _g ? _glassBorder : _gold.withValues(alpha: 0.22);
+
   int _tab = 0;
   int _hero = 0;
   bool _showAll = false;
@@ -166,14 +178,20 @@ class _MinimalHomeViewState extends State<MinimalHomeView> {
 
     return Container(
       decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(-0.7, -0.7),
-          radius: 1.3,
-          colors: [
-            Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
-            Theme.of(context).scaffoldBackgroundColor,
-          ],
-        ),
+        gradient: _g
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF1A1030), Color(0xFF0A1020), Color(0xFF160C18)],
+              )
+            : RadialGradient(
+                center: const Alignment(-0.7, -0.7),
+                radius: 1.3,
+                colors: [
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
+                  Theme.of(context).scaffoldBackgroundColor,
+                ],
+              ),
       ),
       child: SafeArea(
         child: Padding(
@@ -225,9 +243,12 @@ class _MinimalHomeViewState extends State<MinimalHomeView> {
     return Container(
       width: 58,
       decoration: BoxDecoration(
-        color: _panel,
+        color: _surface,
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: _gold.withValues(alpha: 0.22)),
+        border: Border.all(color: _line),
+        boxShadow: _g
+            ? const [BoxShadow(color: Color(0x66000000), blurRadius: 24)]
+            : null,
       ),
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(vertical: 14),
@@ -296,6 +317,9 @@ class _MinimalHomeViewState extends State<MinimalHomeView> {
                       ? _gold.withValues(alpha: 0.9)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(20),
+                  boxShadow: _g && (_tab == i || focused)
+                      ? const [BoxShadow(color: Color(0x66D4AF6E), blurRadius: 14)]
+                      : null,
                 ),
                 child: Text(
                   _tabLabels[i],
@@ -883,15 +907,28 @@ class _MinimalHomeViewState extends State<MinimalHomeView> {
   }
 
   Widget _glass({required Widget child}) {
+    final box = Container(
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _line),
+        boxShadow: _g
+            ? const [BoxShadow(color: Color(0x66000000), blurRadius: 26)]
+            : null,
+      ),
+      child: child,
+    );
+    if (!_g) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: box,
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: Container(
-        decoration: BoxDecoration(
-          color: _panel,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _gold.withValues(alpha: 0.24)),
-        ),
-        child: child,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+        child: box,
       ),
     );
   }
