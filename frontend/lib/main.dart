@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'services/process_manager.dart';
 import 'services/api_service.dart';
 import 'services/settings_service.dart';
+import 'services/ai_service.dart';
 import 'services/theme_service.dart';
 import 'widgets/home_variants.dart';
 import 'services/user_prefs.dart';
@@ -186,6 +187,7 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController demuxMaxCtrl = TextEditingController();
   final TextEditingController demuxBurstCtrl = TextEditingController();
   final TextEditingController backendCtrl = TextEditingController();
+  final TextEditingController deepseekCtrl = TextEditingController();
   List<dynamic> genres = [];
   String? selectedGenre;
   String filterType = '';
@@ -225,6 +227,7 @@ class _HomePageState extends State<HomePage> {
     demuxMaxCtrl.text = appSettings.demuxerMaxMb.toString();
     demuxBurstCtrl.text = appSettings.demuxerBurstMb.toString();
     backendCtrl.text = appSettings.backendUrl;
+    deepseekCtrl.text = appSettings.deepseekKey;
     api.baseUrl = appSettings.backendUrl;
     _volumeSub = player.stream.volume.listen((v) {
       if (mounted) setState(() => playerVolume = v);
@@ -1641,7 +1644,8 @@ class _HomePageState extends State<HomePage> {
                     [0, 'Original', 'Bestehendes Home unverändert'],
                     [1, 'Minimal', 'Kompakte Bühne mit Symbolleiste und zwei Spalten'],
                     [2, 'Glass Premium', 'Transparente Glaskarten mit dezentem Blur'],
-                    [3, 'Kino', 'Poster-Karussell mit Detailpanel'],
+                    if (!Platform.isAndroid)
+                      [3, 'Kino', 'Poster-Karussell mit Detailpanel'],
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -2021,6 +2025,40 @@ class _HomePageState extends State<HomePage> {
                 },
                 child: const Text('Eigene Quellen neu laden'),
               ),
+              const SizedBox(height: 16),
+              const Text('KI-Suche (DeepSeek)',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              const Text(
+                'Rechtsklick auf einen Titel → „Mit KI suchen“. Die KI waehlt '
+                'aus allen Home-Titeln einen aehnlichen Film.',
+                style: TextStyle(fontSize: 11, color: Colors.white54),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: deepseekCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  hintText: 'DeepSeek API-Key (sk-...)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    appSettings.deepseekKey = deepseekCtrl.text.trim();
+                    await appSettings.save();
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('DeepSeek-Key gespeichert')),
+                      );
+                    }
+                  },
+                  child: const Text('API-Key speichern'),
+                ),
+              ),
             ],
           ),
         );
@@ -2131,6 +2169,151 @@ class _HomePageState extends State<HomePage> {
       );
 
   /// Rechtsklick-Menü auf Covers (Kodi-artig).
+  /// Rechtsklick/Langdruck: Die KI waehlt aus allen Home-Titeln einen Film,
+  /// der Genre und Handlung des gezeigten Titels am aehnlichsten ist.
+  Future<void> _deepseekSearch(Map<String, dynamic> item) async {
+    final title = item['title']?.toString() ?? '';
+    if (appSettings.deepseekKey.trim().isEmpty) {
+      settingsTab = 5;
+      await _showSettings();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Bitte zuerst den DeepSeek-API-Key unter Erweitert speichern.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    final candidates = <Map<String, dynamic>>[];
+    final keys = <String>{title.toLowerCase()};
+    for (final section in ((homeData?['sections'] as List?) ?? [])) {
+      if (section is! Map) continue;
+      for (final raw in ((section['items'] as List?) ?? [])) {
+        if (raw is! Map) continue;
+        final m = raw.cast<String, dynamic>();
+        final t = m['title']?.toString() ?? '';
+        if (t.isEmpty || keys.contains(t.toLowerCase())) continue;
+        keys.add(t.toLowerCase());
+        candidates.add(m);
+      }
+    }
+    if (candidates.isEmpty || !mounted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Keine Titel fuer die KI-Suche vorhanden.')),
+        );
+      }
+      return;
+    }
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Text('KI sucht einen passenden Film …'),
+          ],
+        ),
+      ),
+    );
+    Map<String, dynamic>? picked;
+    Object? error;
+    try {
+      picked = await AiService.instance.pickSimilar(
+        source: item,
+        candidates: candidates,
+        apiKey: appSettings.deepseekKey,
+      );
+    } catch (e) {
+      error = e;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (error != null) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('KI-Suche fehlgeschlagen'),
+          content: Text(error.toString()),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (picked == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Die KI hat keinen passenden Titel gefunden.')),
+      );
+      return;
+    }
+    final result = picked;
+    final pickedTitle = result['title']?.toString() ?? '';
+    final poster = result['poster_url']?.toString() ?? '';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('KI-Empfehlung'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (poster.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.network(poster,
+                      height: 220,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                ),
+              const SizedBox(height: 10),
+              Text(pickedTitle,
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('${result['year'] ?? ''}  ★ ${result['rating'] ?? '–'}',
+                  style: const TextStyle(fontSize: 11, color: Colors.white54)),
+              const SizedBox(height: 10),
+              Text(result['overview']?.toString() ?? '',
+                  style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Schließen'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              setState(() => selectedItem = picked);
+              _showDetail();
+            },
+            child: const Text('Details'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _play(result['url']?.toString() ?? '', pickedTitle);
+            },
+            child: const Text('Abspielen'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showItemMenu(TapDownDetails details, Map<String, dynamic> item) async {
     final title = item['title']?.toString() ?? '';
     final value = await showMenu<String>(
@@ -2145,6 +2328,7 @@ class _HomePageState extends State<HomePage> {
       items: [
         const PopupMenuItem(value: 'trailer', child: Text('Trailer')),
         const PopupMenuItem(value: 'tmdb', child: Text('TMDB Info')),
+        const PopupMenuItem(value: 'ki', child: Text('Mit KI suchen')),
         const PopupMenuItem(value: 'sources', child: Text('Weitere Quellen')),
         const PopupMenuItem(value: 'info', child: Text('Informationen')),
         PopupMenuItem(
@@ -2196,6 +2380,9 @@ class _HomePageState extends State<HomePage> {
       case 'tmdb':
         setState(() => selectedItem = item);
         _showDetail();
+        break;
+      case 'ki':
+        await _deepseekSearch(item);
         break;
       case 'sources':
         await _showSources(item);
@@ -6319,12 +6506,19 @@ class _HomePageState extends State<HomePage> {
         body: Stack(
         children: [
           if (Platform.isAndroid) BrowserResolver.instance.buildHiddenView(),
-          if (appSettings.homeDesign >= 1 &&
+          // Kino ist auf Fire TV nicht stabil (schwarzer Bildschirm) und
+          // wird dort auf das Original-Home zurueckgefuehrt.
+          if ((Platform.isAndroid && appSettings.homeDesign == 3 ? 0
+                  : appSettings.homeDesign) >= 1 &&
               appSettings.homeDesign <= 3 &&
               showHome &&
               !showPlayer &&
               selectedProviderId == null)
-            Positioned.fill(child: _buildHomeVariant(appSettings.homeDesign))
+            Positioned.fill(child: _buildHomeVariant(
+              Platform.isAndroid && appSettings.homeDesign == 3
+                  ? 0
+                  : appSettings.homeDesign,
+            ))
           else if (appSettings.layout == 1 && !Platform.isAndroid)
             Positioned.fill(
               child: Stack(

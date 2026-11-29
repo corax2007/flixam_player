@@ -17,6 +17,7 @@ class AppSettings {
   int viewMode;
   int detailDesign;
   int homeDesign;
+  String deepseekKey;
   String backendUrl;
 
   static const String defaultBackendUrl = String.fromEnvironment(
@@ -39,6 +40,7 @@ class AppSettings {
     this.viewMode = 0,
     this.detailDesign = 0,
     this.homeDesign = 0,
+    this.deepseekKey = '',
     this.backendUrl = defaultBackendUrl,
   });
 
@@ -70,6 +72,7 @@ class AppSettings {
           viewMode: (map['viewMode'] as num?)?.toInt() ?? 0,
           detailDesign: (map['detailDesign'] as num?)?.toInt() ?? 0,
           homeDesign: (map['homeDesign'] as num?)?.toInt() ?? 0,
+          deepseekKey: map['deepseekKey']?.toString() ?? '',
           backendUrl: map['backendUrl']?.toString().isNotEmpty ?? false
               ? map['backendUrl'].toString()
               : defaultBackendUrl,
@@ -96,6 +99,7 @@ class AppSettings {
         'viewMode': viewMode,
         'detailDesign': detailDesign,
         'homeDesign': homeDesign,
+        'deepseekKey': deepseekKey,
         'backendUrl': backendUrl,
       }));
     } catch (_) {}
