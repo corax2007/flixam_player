@@ -1527,6 +1527,7 @@ class _HomePageState extends State<HomePage> {
                     [0, 'Original', 'Bestehendes Home unverändert'],
                     [1, 'Minimal', 'Kompakte Bühne mit Symbolleiste und zwei Spalten'],
                     [2, 'Glass Premium', 'Transparente Glaskarten mit dezentem Blur'],
+                    [3, 'Kino', 'Poster-Karussell mit Detailpanel'],
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -6138,7 +6139,7 @@ class _HomePageState extends State<HomePage> {
         children: [
           if (Platform.isAndroid) BrowserResolver.instance.buildHiddenView(),
           if (appSettings.homeDesign >= 1 &&
-              appSettings.homeDesign <= 2 &&
+              appSettings.homeDesign <= 3 &&
               showHome &&
               !showPlayer &&
               selectedProviderId == null)
