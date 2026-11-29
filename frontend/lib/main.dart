@@ -761,18 +761,14 @@ class _HomePageState extends State<HomePage> {
     await _openStream(streamUrl, headers, title, resume: resume);
   }
 
-  Future<void> _openStream(
-    String streamUrl,
-    Map<String, String> headers,
-    String title, {
-    bool resume = false,
-  }) async {
+  /// Puffer- und Proxy-Einstellungen fuer alle Wiedergabearten (auch Live-Zap).
+  Future<void> _applyStreamBuffering() async {
     if (vpnEnabled) {
       try {
         (player.platform as dynamic)?.setProperty?.call('http-proxy', 'http://127.0.0.1:8080');
       } catch (_) {}
     }
-    // HLS braucht einen groesseren Puffer, sonst ruckeln Hoster-Streams.
+    // HLS und IPTV brauchen einen groesseren Puffer, sonst ruckeln Streams.
     for (final entry in {
       'cache': 'auto',
       'cache-pause': 'no',
@@ -784,6 +780,15 @@ class _HomePageState extends State<HomePage> {
         await (player.platform as dynamic)?.setProperty?.call(entry.key, entry.value);
       } catch (_) {}
     }
+  }
+
+  Future<void> _openStream(
+    String streamUrl,
+    Map<String, String> headers,
+    String title, {
+    bool resume = false,
+  }) async {
+    await _applyStreamBuffering();
     try {
       await player.open(Media(streamUrl, httpHeaders: headers));
       await player.play();
@@ -2536,6 +2541,7 @@ class _HomePageState extends State<HomePage> {
         if (mounted) setState(() => previewActive = false);
         return;
       }
+      await _applyStreamBuffering();
       await player.open(Media(
         s,
         httpHeaders: Map<String, String>.from(r['headers'] ?? {}),
