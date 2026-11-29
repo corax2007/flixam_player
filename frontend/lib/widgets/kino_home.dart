@@ -23,6 +23,7 @@ class _KinoHomeViewState extends State<KinoHomeView> {
   String _filter = 'Alle';
   bool _asc = false;
   int _selected = 0;
+  bool _coverReady = false;
   final TextEditingController _searchCtrl = TextEditingController();
 
   static const _filters = ['Alle', 'Jetzt im Kino', 'Sci-Fi', 'A–Z'];
@@ -70,6 +71,10 @@ class _KinoHomeViewState extends State<KinoHomeView> {
   @override
   Widget build(BuildContext context) {
     final items = _items();
+    if (!_coverReady && items.isNotEmpty) {
+      _coverReady = true;
+      _selected = items.length > 4 ? 2 : 0;
+    }
     if (_selected >= items.length) _selected = 0;
     final compact = MediaQuery.sizeOf(context).width < 1000;
     final item = items.isEmpty ? null : items[_selected];
@@ -369,77 +374,160 @@ class _KinoHomeViewState extends State<KinoHomeView> {
         ),
       );
     }
+    final cardW = compact ? 112.0 : 168.0;
+    final cardH = compact ? 168.0 : 238.0;
+    final step = compact ? 82.0 : 116.0;
+    final height = compact ? 220.0 : 275.0;
+    final selected = _selected.clamp(0, items.length - 1);
+
+    // Weit entfernte Kacheln zuerst malen, die Mitte liegt oben.
+    final visible = <int>[];
+    for (var i = 0; i < items.length; i++) {
+      if ((i - selected).abs() <= 5) visible.add(i);
+    }
+    visible.sort((a, b) =>
+        (b - selected).abs().compareTo((a - selected).abs()));
+
     return SizedBox(
-      height: compact ? 210 : 260,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        itemCount: items.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (ctx, i) {
-          if (i == items.length) {
-            return _addTile(items[_selected.clamp(0, items.length - 1)]);
-          }
-          final item = items[i];
-          final poster = item['poster_url']?.toString() ?? '';
-          final title = item['title']?.toString() ?? '';
-          final active = i == _selected;
-          return TvFocusable(
-            autofocus: active,
-            onTap: () => setState(() => _selected = i),
-            builder: (focused) => Transform.scale(
-              scale: active ? 1.05 : 1.0,
-              child: Container(
-                width: compact ? 120 : 160,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: active || focused ? _kinoGreen : Colors.white12,
-                    width: active || focused ? 2 : 1,
+      height: height,
+      child: LayoutBuilder(
+        builder: (ctx, con) {
+          final mid = con.maxWidth / 2;
+          return ClipRect(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final i in visible)
+                  Positioned(
+                    left: mid + (i - selected) * step - cardW / 2,
+                    top: 6 + (i - selected).abs() * 9.0,
+                    child: _coverCard(items[i], i, selected, cardW, cardH),
+                  ),
+                Positioned(
+                  left: 2,
+                  top: height / 2 - 18,
+                  child: _navArrow(Icons.arrow_back_ios_new,
+                      () => _selectCover(selected - 1, items.length)),
+                ),
+                Positioned(
+                  right: 2,
+                  top: height / 2 - 18,
+                  child: _navArrow(Icons.arrow_forward_ios,
+                      () => _selectCover(selected + 1, items.length)),
+                ),
+                Positioned(
+                  right: 50,
+                  top: height / 2 - 26,
+                  child: SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: _addTile(items[selected]),
                   ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    poster.isNotEmpty
-                        ? Image.network(poster,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                Container(color: _kinoCard))
-                        : Container(
-                            color: _kinoCard,
-                            alignment: Alignment.center,
-                            child: const Icon(Icons.movie_outlined,
-                                color: _kinoGreen)),
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.transparent, Color(0xCC000000)],
-                          stops: [0.55, 1.0],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 7,
-                      right: 7,
-                      bottom: 6,
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: _kinoText,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ],
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _selectCover(int index, int length) {
+    if (index < 0 || index >= length) return;
+    setState(() => _selected = index);
+  }
+
+  Widget _navArrow(IconData icon, VoidCallback onTap) {
+    return TvFocusable(
+      onTap: onTap,
+      builder: (focused) => CircleAvatar(
+        radius: 18,
+        backgroundColor: focused
+            ? _kinoGreen.withValues(alpha: 0.3)
+            : Colors.black.withValues(alpha: 0.55),
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          onPressed: onTap,
+          icon: Icon(icon, size: 15, color: _kinoText),
+        ),
+      ),
+    );
+  }
+
+  Widget _coverCard(Map<String, dynamic> item, int i, int selected,
+      double w, double h) {
+    final offset = i - selected;
+    final active = offset == 0;
+    final scale = offset == 0 ? 1.06 : (offset.abs() == 1 ? 0.86 : 0.74);
+    final poster = item['poster_url']?.toString() ?? '';
+    final title = item['title']?.toString() ?? '';
+
+    return Opacity(
+      opacity: offset.abs() >= 4 ? 0.62 : 1.0,
+      child: Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0015)
+          ..rotateY((offset.clamp(-2, 2) * -0.16).toDouble()),
+        child: Transform.scale(
+          scale: scale,
+          child: TvFocusable(
+            autofocus: active,
+            onTap: () => setState(() => _selected = i),
+            builder: (focused) => Container(
+              width: w,
+              height: h,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: active || focused ? _kinoGreen : Colors.white12,
+                  width: active || focused ? 2 : 1,
+                ),
+                boxShadow: active
+                    ? const [BoxShadow(color: Color(0x99000000), blurRadius: 22)]
+                    : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  poster.isNotEmpty
+                      ? Image.network(poster,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(color: _kinoCard))
+                      : Container(
+                          color: _kinoCard,
+                          alignment: Alignment.center,
+                          child: const Icon(Icons.movie_outlined,
+                              color: _kinoGreen)),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.transparent, Color(0xCC000000)],
+                        stops: [0.55, 1.0],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 7,
+                    right: 7,
+                    bottom: 6,
+                    child: Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _kinoText,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -448,7 +536,6 @@ class _KinoHomeViewState extends State<KinoHomeView> {
     return TvFocusable(
       onTap: () => widget.vm.onOpenDetail(item),
       builder: (focused) => Container(
-        width: 64,
         decoration: BoxDecoration(
           color: focused ? _kinoGreen.withValues(alpha: 0.2) : _kinoCard,
           borderRadius: BorderRadius.circular(12),
