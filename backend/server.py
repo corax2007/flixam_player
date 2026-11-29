@@ -1178,6 +1178,40 @@ def tmdb_details(title: str = Query(""), year: str = Query(None), type: str = Qu
     return result
 
 
+@app.get("/tmdb/recommendations")
+def tmdb_recommendations(
+    title: str = Query(""), type: str = Query(None), limit: int = Query(16)
+):
+    """Aehnliche Titel (gleiche Art/Handlung) ueber TMDB Recommendations."""
+    if not title or not TMDB_API_KEY:
+        return []
+    base = _tmdb_search(title)
+    if not base or not base.get("id"):
+        return []
+    mt_type = str(type or "").lower()
+    mt = "tv" if mt_type in ("tv", "serie", "serien") else (
+        "movie" if mt_type in ("movie", "film", "filme") else
+        (base.get("media_type") if base.get("media_type") in ("movie", "tv")
+         else ("tv" if base.get("name") else "movie"))
+    )
+    key = f"recs|{mt}|{base['id']}"
+    cached = _TMDB_CACHE.get(key)
+    count = max(1, min(limit, 40))
+    if cached is not None:
+        return cached[:count]
+    data = _tmdb_get(
+        f"{mt}/{base['id']}/recommendations",
+        {"language": "de-DE", "page": 1},
+    ) or {}
+    out = []
+    for r in (data.get("results") or [])[:40]:
+        it = _tmdb_to_item(r, mt)
+        if it and it.get("title"):
+            out.append(it)
+    _TMDB_CACHE[key] = out
+    return out[:count]
+
+
 @app.get("/tmdb/person")
 def tmdb_person(id: str = Query(None), name: str = Query("")):
     """Person + vollstaendige Filmografie (Film- und Serienrollen)."""

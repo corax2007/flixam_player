@@ -208,6 +208,25 @@ class ApiService {
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
+  Future<List<dynamic>> recommendations(String title, {String? type}) async {
+    if (useDirect) {
+      return TmdbService.instance.recommendations(title, type: type);
+    }
+    try {
+      final uri = Uri.parse('$baseUrl/tmdb/recommendations').replace(
+        queryParameters: {
+          'title': title,
+          if (type != null && type.isNotEmpty) 'type': type,
+        },
+      );
+      final r = await http.get(uri).timeout(const Duration(seconds: 40));
+      final j = jsonDecode(r.body);
+      return (j as List?) ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
   Future<List<dynamic>> genres({String type = 'movie'}) async {
     if (useDirect) {
       final list = await TmdbService.instance.genres(type: type);

@@ -616,6 +616,32 @@ class TmdbService {
     return chosen;
   }
 
+  /// Aehnliche Titel (TMDB Recommendations) - fuer Fire-TV-Direktmodus.
+  Future<List<Map<String, dynamic>>> recommendations(
+    String title, {
+    String? type,
+  }) async {
+    final base = await _findBase(title, null);
+    if (base == null || base['id'] == null) return [];
+    var mt = type ?? base['media_type']?.toString() ?? '';
+    if (mt != 'movie' && mt != 'tv') {
+      mt = base['name'] != null ? 'tv' : 'movie';
+    }
+    final data = await _get(
+          '$mt/${base['id']}/recommendations',
+          {'language': 'de-DE', 'page': 1},
+        ) ??
+        {};
+    final out = <Map<String, dynamic>>[];
+    for (final r in (data['results'] as List?) ?? []) {
+      final it = await toItem(r, mt);
+      if (it != null && (it['title']?.toString().isNotEmpty ?? false)) {
+        out.add(it);
+      }
+    }
+    return out;
+  }
+
   Future<Map<String, dynamic>> details({
     required String title,
     String? year,

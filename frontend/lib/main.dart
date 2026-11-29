@@ -366,6 +366,104 @@ class _HomePageState extends State<HomePage> {
     _loadResumeMeta();
   }
 
+  /// Empfehlungen auf Basis der eigenen Bewertungen, Favoriten und
+  /// angesehenen Titel (TMDB "recommendations", gleiche Art/Handlung).
+  Future<Map<String, dynamic>?> _buildRecommendationSection() async {
+    final signals = <Map<String, String>>[];
+    final seenKeys = <String>{};
+    void add(String title, {String? type}) {
+      final t = title.split('|').first.trim();
+      final lower = t.toLowerCase();
+      if (t.isEmpty || seenKeys.contains(lower)) return;
+      // Generische Titel (z. B. "Pilot") sind keine verlaesslichen Signale.
+      if (['pilot', 'test', 'player-test', 'einschalten', 'streamcloud']
+          .contains(lower)) {
+        return;
+      }
+      seenKeys.add(t.toLowerCase());
+      signals.add({
+        'title': t,
+        if (type != null && type.isNotEmpty) 'type': type,
+      });
+    }
+
+    final rated = prefs.myRatings.entries
+        .where((e) => e.value >= 3)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    for (final e in rated.take(3)) {
+      final item = prefs.favoriteItems[e.key];
+      add(e.key, type: item?['media_type']?.toString());
+    }
+    for (final t in prefs.favoriteItems.keys.take(3)) {
+      add(t);
+    }
+    final watched = prefs.positions.entries
+        .where((e) => e.value >= 600)
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    for (final e in watched.take(3)) {
+      final item = prefs.playingItems[e.key] ?? prefs.favoriteItems[e.key];
+      add(e.key, type: item?['media_type']?.toString());
+    }
+    for (final t in prefs.seen.take(3)) {
+      add(t);
+    }
+    if (signals.isEmpty) return null;
+
+    final lists = await Future.wait(signals.take(4).map(
+          (s) => api.recommendations(s['title']!, type: s['type']),
+        ));
+    final counts = <String, int>{};
+    final items = <String, Map<String, dynamic>>{};
+    for (final list in lists) {
+      for (final raw in list.take(15)) {
+        if (raw is! Map) continue;
+        final m = raw.cast<String, dynamic>();
+        final t = m['title']?.toString() ?? '';
+        if (t.isEmpty || seenKeys.contains(t.toLowerCase())) continue;
+        counts[t] = (counts[t] ?? 0) + 1;
+        items[t] = m;
+      }
+    }
+    if (items.isEmpty) return null;
+    final ranked = counts.entries.toList()
+      ..sort((a, b) {
+        final c = b.value.compareTo(a.value);
+        if (c != 0) return c;
+        final ar = (items[a.key]?['rating'] as num?) ?? 0;
+        final br = (items[b.key]?['rating'] as num?) ?? 0;
+        return br.compareTo(ar);
+      });
+    final out = ranked.take(24).map((e) => items[e.key]!).toList();
+    return {'title': 'Empfehlungen für dich', 'items': out};
+  }
+
+  Future<void> _loadRecommendationsIntoHome() async {
+    final section = await _buildRecommendationSection();
+    if (!mounted || section == null || rawHomeData == null) return;
+    final sections = List<Map<String, dynamic>>.from(
+      (rawHomeData!['sections'] as List?) ?? const [],
+    );
+    if (sections.any((s) => s['title'] == 'Empfehlungen für dich')) return;
+    sections.insert(0, section);
+    rawHomeData = {...rawHomeData!, 'sections': sections};
+    if (showHome &&
+        !showFavorites &&
+        !showSourceEpisodes &&
+        !showProviderNew &&
+        !showNewSeries &&
+        !showAddonCatalog &&
+        !showLiveTv &&
+        !showDownloads &&
+        !showResume &&
+        !showPlaylist) {
+      setState(() {
+        homeData = {'hero': rawHomeData!['hero'], 'sections': sections};
+      });
+    }
+  }
+
   Future<void> _loadHome({bool force = false}) async {
     setState(() => loading = true);
     try {
@@ -392,6 +490,7 @@ class _HomePageState extends State<HomePage> {
         }
         loading = false;
       });
+      unawaited(_loadRecommendationsIntoHome());
       final heroTitle = heroItem is Map
           ? heroItem['title']?.toString() ?? ''
           : ((data['hero'] as Map?)?['title']?.toString() ?? '');
@@ -3572,7 +3671,7 @@ class _HomePageState extends State<HomePage> {
     setState(() => _loadingSections.add(title));
     try {
       var all = await api.homeAll(title);
-      if (_onlyAvailable()) {
+      if (_onlyAvailable() && title != 'Empfehlungen für dich') {
         await AvailabilityService.instance.load();
         all = _availabilityFiltered(all);
       }
@@ -3879,11 +3978,17 @@ class _HomePageState extends State<HomePage> {
   List<dynamic> _langFiltered(Iterable<dynamic> items) =>
       items.where(_langOk).toList();
 
-  Future<List<dynamic>> _applyFilters(List<dynamic> input, {bool skipFsk = false}) async {
+  Future<List<dynamic>> _applyFilters(
+    List<dynamic> input, {
+    bool skipFsk = false,
+    bool skipAvailability = false,
+  }) async {
     final year = yearCtrl.text.trim();
     var out = input.where((i) {
       if (!_langOk(i)) return false;
-      if (_onlyAvailable() && !_coverAvailable(i)) return false;
+      if (_onlyAvailable() && !skipAvailability && !_coverAvailable(i)) {
+        return false;
+      }
       if (i is! Map) return false;
       if (year.isNotEmpty && (i['year']?.toString() ?? '') != year) return false;
       if (monthFilter != 'Alle') {
@@ -4011,7 +4116,10 @@ class _HomePageState extends State<HomePage> {
       } else {
         final sections = <Map<String, dynamic>>[];
         for (final s in ((rawHomeData!['sections'] as List?) ?? [])) {
-          final items = await _applyFilters((s['items'] as List?) ?? []);
+          final items = await _applyFilters(
+            (s['items'] as List?) ?? [],
+            skipAvailability: s['title'] == 'Empfehlungen für dich',
+          );
           if (items.isNotEmpty) {
             sections.add({'title': s['title'], 'items': items});
           }
@@ -5371,13 +5479,16 @@ class _HomePageState extends State<HomePage> {
 
     for (final section in ((data['sections'] as List?) ?? []).take(9)) {
       final title = section['title']?.toString() ?? '';
-      final items = _availabilityFiltered(
-          _langFiltered((section['items'] as List?) ?? []));
-      final expanded = expandedSection == title ||
-          fskFilter != 'Alle' ||
-          yearCtrl.text.trim().isNotEmpty ||
-          monthFilter != 'Alle' ||
-          sortOrder != 'Standard';
+      final rawItems = _langFiltered((section['items'] as List?) ?? []);
+      final items = title == 'Empfehlungen für dich'
+          ? rawItems
+          : _availabilityFiltered(rawItems);
+      final expanded = title != 'Empfehlungen für dich' &&
+          (expandedSection == title ||
+              fskFilter != 'Alle' ||
+              yearCtrl.text.trim().isNotEmpty ||
+              monthFilter != 'Alle' ||
+              sortOrder != 'Standard');
       list.add(SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
