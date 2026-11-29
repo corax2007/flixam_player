@@ -24,6 +24,7 @@ import 'widgets/live_tv/aether_widgets.dart';
 import 'models/live_tv_viewmodel.dart';
 import 'trailer_page.dart';
 import 'detail_page.dart';
+import 'person_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -5168,6 +5169,60 @@ class _HomePageState extends State<HomePage> {
                 : 'Download fehlgeschlagen: ${r['error'] ?? ''}'),
           ));
         },
+        loadDetails: (item) => api.details(
+          title: item['title']?.toString() ?? '',
+          year: item['year']?.toString(),
+          type: item['media_type']?.toString(),
+        ),
+        loadSources: (title) =>
+            AvailabilityService.instance.providerOptions(title),
+        isFavorite: (item) => prefs.isFavorite(item),
+        isSeen: (item) => prefs.isSeen(item),
+        ratingFor: (title) => prefs.ratingFor(title),
+        noteFor: (title) => prefs.noteFor(title),
+        toggleFavorite: (item) async {
+          await prefs.toggleFavorite(item);
+          if (mounted) setState(() {});
+        },
+        toggleSeen: (item) async {
+          await prefs.toggleSeen(item);
+          if (mounted) setState(() {});
+        },
+        setRating: (title, rating) async {
+          await prefs.setRating(title, rating);
+          if (mounted) setState(() {});
+        },
+        setNote: (title, note) => prefs.setNote(title, note),
+        onCastTap: (person) {
+          final rawId = person['id'];
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PersonPage(
+                personId: rawId is int
+                    ? rawId
+                    : int.tryParse(rawId?.toString() ?? ''),
+                name: person['name']?.toString() ?? '',
+                api: api,
+                onOpen: (personItem) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => DetailPage(
+                        item: personItem,
+                        api: api,
+                        onPlay: (url, title, {resume = false}) =>
+                            _play(url, title, resume: resume),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        },
+        onPlayEpisode: (ep) => _play(
+          ep['url']?.toString() ?? '',
+          ep['title']?.toString() ?? 'Folge',
+        ),
       ),
       variant,
     );

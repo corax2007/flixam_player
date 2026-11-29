@@ -25,6 +25,14 @@ class _KinoHomeViewState extends State<KinoHomeView> {
   int _selected = 0;
   bool _coverReady = false;
   final TextEditingController _searchCtrl = TextEditingController();
+  final Map<String, Map<String, dynamic>> _detailCache = {};
+  final Map<String, List<Map<String, String>>> _sourceCache = {};
+  Map<String, dynamic>? _loadedDetails;
+  List<Map<String, String>>? _loadedSources;
+  bool _detailLoading = false;
+  String? _detailTitle;
+  String? _scheduledTitle;
+  bool _overviewExpanded = false;
 
   static const _filters = ['Alle', 'Jetzt im Kino', 'Sci-Fi', 'A–Z'];
 
@@ -78,6 +86,15 @@ class _KinoHomeViewState extends State<KinoHomeView> {
     if (_selected >= items.length) _selected = 0;
     final compact = MediaQuery.sizeOf(context).width < 1000;
     final item = items.isEmpty ? null : items[_selected];
+    if (item != null) {
+      final title = item['title']?.toString() ?? '';
+      if (title.isNotEmpty && _scheduledTitle != title) {
+        _scheduledTitle = title;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _scheduledTitle == title) _loadDetailInfo(item);
+        });
+      }
+    }
 
     return Scaffold(
       backgroundColor: _kinoBg,
@@ -549,16 +566,54 @@ class _KinoHomeViewState extends State<KinoHomeView> {
     );
   }
 
+  Future<void> _loadDetailInfo(Map<String, dynamic> item) async {
+    final vm = widget.vm;
+    final title = item['title']?.toString() ?? '';
+    if (title.isEmpty) return;
+    setState(() {
+      _detailTitle = title;
+      _loadedDetails = _detailCache[title];
+      _loadedSources = _sourceCache[title];
+      _detailLoading = _loadedDetails == null;
+    });
+    final details = await vm.loadDetails(item);
+    final sources = await vm.loadSources(title);
+    if (!mounted || _detailTitle != title) return;
+    setState(() {
+      _detailCache[title] = details;
+      _sourceCache[title] = sources;
+      _loadedDetails = details;
+      _loadedSources = sources;
+      _detailLoading = false;
+    });
+  }
+
   Widget _details(Map<String, dynamic>? item, bool compact) {
     final vm = widget.vm;
     if (item == null) return const SizedBox.shrink();
     final title = item['title']?.toString() ?? '';
+    final ready = _detailTitle == title && !_detailLoading;
+    final d = _detailTitle == title
+        ? (_loadedDetails ?? const <String, dynamic>{})
+        : const <String, dynamic>{};
+    final sources = _detailTitle == title ? _loadedSources : null;
     final poster = item['poster_url']?.toString() ?? '';
-    final overview = item['overview']?.toString() ?? '';
-    final year = item['year']?.toString() ?? '';
-    final rating = item['rating'];
-    final genres = (item['genres'] as List?) ?? const [];
-    final cast = (item['cast'] as List?) ?? const [];
+    final tagline = d['tagline']?.toString() ?? '';
+    final overview = (d['overview']?.toString() ?? '').isNotEmpty
+        ? d['overview'].toString()
+        : item['overview']?.toString() ?? '';
+    final genres = (d['genres'] as List?) ?? (item['genres'] as List?) ?? const [];
+    final year = (d['year']?.toString() ?? item['year']?.toString() ?? '');
+    final runtime = (d['runtime'] as num?)?.toInt() ?? 0;
+    final rating = d['rating'] ?? item['rating'];
+    final cast = (d['cast'] as List?) ?? const [];
+    final seasons = (d['seasons'] as List?) ?? const [];
+    final trailer = d['trailer']?.toString() ?? '';
+    final favorite = vm.isFavorite(item);
+    final seen = vm.isSeen(item);
+    final myRating = vm.ratingFor(title);
+    final note = vm.noteFor(title);
+    final noteCtrl = TextEditingController(text: note);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -567,236 +622,526 @@ class _KinoHomeViewState extends State<KinoHomeView> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              width: compact ? 100 : 180,
-              height: compact ? 150 : 260,
-              child: poster.isNotEmpty
-                  ? Image.network(poster,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(color: _kinoBg))
-                  : Container(
-                      color: _kinoBg,
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.movie_outlined,
-                          color: _kinoGreen)),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const Text('Filmdetails',
-                        style: TextStyle(
-                            color: _kinoText,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700)),
-                    const Spacer(),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _kinoGreen,
-                        side: const BorderSide(color: _kinoGreen),
-                        minimumSize: const Size(0, 34),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      onPressed: () => vm.onOpenDetail(item),
-                      icon: const Icon(Icons.open_in_new, size: 14),
-                      label: const Text('Details', style: TextStyle(fontSize: 11)),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _kinoGreen,
-                        foregroundColor: _kinoBg,
-                        minimumSize: const Size(0, 34),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      onPressed: () => vm.onPlay(
-                          item['url']?.toString() ?? '', title),
-                      icon: const Icon(Icons.play_arrow, size: 14),
-                      label: const Text('Abspielen',
-                          style: TextStyle(fontSize: 11)),
-                    ),
-                  ],
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: compact ? 100 : 170,
+                    height: compact ? 150 : 250,
+                    child: poster.isNotEmpty
+                        ? Image.network(poster,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(color: _kinoBg))
+                        : Container(
+                            color: _kinoBg,
+                            alignment: Alignment.center,
+                            child: const Icon(Icons.movie_outlined,
+                                color: _kinoGreen)),
+                  ),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: _kinoText,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    if (rating != null)
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Row(
                         children: [
-                          const Icon(Icons.local_fire_department,
-                              color: Colors.deepOrange, size: 16),
-                          Text(rating.toString(),
-                              style: const TextStyle(
+                          const Text('Filmdetails',
+                              style: TextStyle(
                                   color: _kinoText,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700)),
+                          const Spacer(),
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _kinoGreen,
+                              side: const BorderSide(color: _kinoGreen),
+                              minimumSize: const Size(0, 34),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () => vm.onOpenDetail(item),
+                            icon: const Icon(Icons.open_in_new, size: 14),
+                            label: const Text('Vollansicht',
+                                style: TextStyle(fontSize: 11)),
+                          ),
+                          const SizedBox(width: 8),
+                          if (trailer.isNotEmpty)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _kinoGreen,
+                                side: const BorderSide(color: _kinoGreen),
+                                minimumSize: const Size(0, 34),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                              onPressed: () => vm.onTrailer(trailer, title),
+                              icon: const Icon(Icons.movie_outlined, size: 14),
+                              label: const Text('Trailer',
+                                  style: TextStyle(fontSize: 11)),
+                            ),
+                          const SizedBox(width: 8),
+                          ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _kinoGreen,
+                              foregroundColor: _kinoBg,
+                              minimumSize: const Size(0, 34),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: () => vm.onPlay(
+                                item['url']?.toString() ?? '', title),
+                            icon: const Icon(Icons.play_arrow, size: 14),
+                            label: const Text('Abspielen',
+                                style: TextStyle(fontSize: 11)),
+                          ),
                         ],
                       ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  children: [
-                    for (final g in genres.take(3))
-                      Chip(
-                        label: Text(g.toString(),
-                            style: const TextStyle(fontSize: 10)),
-                        backgroundColor: _kinoGreen.withValues(alpha: 0.18),
-                        side: BorderSide.none,
-                        padding: EdgeInsets.zero,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    if (year.isNotEmpty)
-                      Chip(
-                        label: Text(year,
-                            style: const TextStyle(fontSize: 10)),
-                        backgroundColor: Colors.white.withValues(alpha: 0.07),
-                        side: BorderSide.none,
-                        padding: EdgeInsets.zero,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  overview.isEmpty ? 'Keine Beschreibung vorhanden.' : overview,
-                  maxLines: compact ? 3 : 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      color: _kinoMuted, fontSize: 12, height: 1.45),
-                ),
-                const SizedBox(height: 12),
-                if (cast.isEmpty)
-                  TextButton.icon(
-                    onPressed: () => vm.onOpenDetail(item),
-                    icon: const Icon(Icons.people_outline, size: 15),
-                    label: const Text('Besetzung in der Detailansicht',
-                        style: TextStyle(fontSize: 11)),
-                  )
-                else
-                  SizedBox(
-                    height: 70,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: cast.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 12),
-                      itemBuilder: (ctx, i) {
-                        final c = cast[i] as Map<String, dynamic>;
-                        final img = c['profile_url']?.toString() ?? '';
-                        return Column(
-                          children: [
-                            CircleAvatar(
-                              radius: 22,
-                              backgroundColor: _kinoBg,
-                              backgroundImage: img.isNotEmpty
-                                  ? NetworkImage(img)
-                                  : null,
-                              child: img.isEmpty
-                                  ? const Icon(Icons.person_outline, size: 18)
-                                  : null,
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: _kinoText,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800),
                             ),
-                            const SizedBox(height: 4),
-                            Text(c['name']?.toString() ?? '',
-                                style: const TextStyle(
-                                    color: _kinoText, fontSize: 9)),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (!compact) ...[
-            const SizedBox(width: 16),
-            SizedBox(
-              width: 190,
-              child: Column(
-                children: [
-                  _statCard(rating?.toString() ?? '–', 'TMDB', 'Bewertung'),
-                  const SizedBox(height: 10),
-                  _statCard((vm.heroSources?.length ?? 0).toString(), 'Quellen',
-                      'Hero-Quellen'),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      const Icon(Icons.check_circle,
-                          color: _kinoGreen, size: 13),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          vm.heroSourcesLoading
-                              ? 'Quellen werden geladen'
-                              : 'Verfügbarkeit geprüft',
-                          style: const TextStyle(
-                              color: _kinoMuted, fontSize: 10),
-                        ),
+                          ),
+                          if (rating != null)
+                            Row(
+                              children: [
+                                const Icon(Icons.local_fire_department,
+                                    color: Colors.deepOrange, size: 16),
+                                Text(rating.toString(),
+                                    style: const TextStyle(
+                                        color: _kinoText,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                        ],
                       ),
+                      if (tagline.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(tagline,
+                            style: const TextStyle(
+                                color: _kinoMuted,
+                                fontSize: 11,
+                                fontStyle: FontStyle.italic)),
+                      ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (year.isNotEmpty) _metaChip(year),
+                          if (runtime > 0) _metaChip(_duration(runtime)),
+                          if (d['fsk']?.toString().isNotEmpty ?? false)
+                            _metaChip(d['fsk'].toString()),
+                          if (rating != null) _metaChip('★ $rating'),
+                          if (d['media_type'] == 'tv' ||
+                              item['media_type'] == 'tv')
+                            _metaChip('Serie'),
+                          if (d['status']?.toString().isNotEmpty ?? false)
+                            _metaChip(d['status'].toString()),
+                          ...genres.map((g) => _metaChip(g.toString())),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (_detailLoading)
+                        const LinearProgressIndicator(minHeight: 2)
+                      else if (!ready)
+                        const Text('Details werden geladen …',
+                            style:
+                                TextStyle(color: _kinoMuted, fontSize: 10)),
                     ],
                   ),
-                ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _kSection('Handlung'),
+            Text(
+              overview.isEmpty ? 'Keine Beschreibung vorhanden.' : overview,
+              maxLines: _overviewExpanded ? null : (compact ? 3 : 4),
+              overflow:
+                  _overviewExpanded ? null : TextOverflow.ellipsis,
+              style: const TextStyle(
+                  color: _kinoMuted, fontSize: 12, height: 1.45),
+            ),
+            GestureDetector(
+              onTap: () =>
+                  setState(() => _overviewExpanded = !_overviewExpanded),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  _overviewExpanded ? 'Weniger anzeigen' : 'Mehr anzeigen',
+                  style: const TextStyle(
+                      color: _kinoGreen,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600),
+                ),
               ),
             ),
+            const SizedBox(height: 16),
+            _kSection('Besetzung (${cast.length})'),
+            if (cast.isEmpty)
+              const Text('Keine Besetzung vorhanden.',
+                  style: TextStyle(color: _kinoMuted, fontSize: 11))
+            else
+              _castStrip(cast),
+            const SizedBox(height: 16),
+            _kSection('Quellen'),
+            if (sources == null)
+              const Text('Quellen werden geprüft …',
+                  style: TextStyle(color: _kinoMuted, fontSize: 11))
+            else if (sources.isEmpty)
+              const Text('Keine Quelle gefunden.',
+                  style: TextStyle(color: Colors.orange, fontSize: 11))
+            else
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final src in sources)
+                    ActionChip(
+                      label: Text(src['label'] ?? '',
+                          style: const TextStyle(fontSize: 10)),
+                      onPressed: (src['url']?.isNotEmpty ?? false)
+                          ? () => vm.onHeroPlay(
+                              item, src['url'], src['label'])
+                          : null,
+                    ),
+                ],
+              ),
+            const SizedBox(height: 16),
+            _kSection('Meine Sammlung'),
+            _personalRow(item, title, myRating, favorite, seen, noteCtrl, vm),
+            const SizedBox(height: 16),
+            _kSection('Details'),
+            _infoGrid(d, item, runtime),
+            if (seasons.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _kSection('Staffeln & Folgen'),
+              for (final raw in seasons) _seasonCard(raw, vm),
+            ],
+            const SizedBox(height: 24),
           ],
+        ),
+      ),
+    );
+  }
+
+  String _duration(int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    return h > 0 ? '$h h $m min' : '$m min';
+  }
+
+  Widget _metaChip(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: _kinoGreen.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _kinoGreen.withValues(alpha: 0.4)),
+      ),
+      child: Text(text,
+          style: const TextStyle(color: _kinoGreen, fontSize: 10)),
+    );
+  }
+
+  Widget _kSection(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Container(width: 3, height: 15, color: _kinoGreen),
+          const SizedBox(width: 8),
+          Text(text,
+              style: const TextStyle(
+                  color: _kinoText,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700)),
         ],
       ),
     );
   }
 
-  Widget _statCard(String value, String extra, String label) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _kinoBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+  Widget _castStrip(List<dynamic> cast) {
+    final vm = widget.vm;
+    return SizedBox(
+      height: 86,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: cast.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (ctx, i) {
+          final c = (cast[i] as Map).cast<String, dynamic>();
+          final img = c['profile_url']?.toString() ?? '';
+          return TvFocusable(
+            onTap: () => vm.onCastTap(c),
+            builder: (focused) => Row(
+              children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: _kinoBg,
+                  backgroundImage: img.isNotEmpty ? NetworkImage(img) : null,
+                  child: img.isEmpty
+                      ? const Icon(Icons.person_outline, color: _kinoGreen)
+                      : null,
+                ),
+                const SizedBox(width: 6),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(c['name']?.toString() ?? '',
+                        style: const TextStyle(
+                            color: _kinoText,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600)),
+                    Text(c['character']?.toString() ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            color: _kinoMuted, fontSize: 9)),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
-      child: Column(
+    );
+  }
+
+  Widget _personalRow(
+    Map<String, dynamic> item,
+    String title,
+    int myRating,
+    bool favorite,
+    bool seen,
+    TextEditingController noteCtrl,
+    HomeVm vm,
+  ) {
+    final tags = noteCtrl.text
+        .split(',')
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                tooltip: '$i von 5 Sternen',
+                padding: EdgeInsets.zero,
+                icon: Icon(
+                  i <= myRating ? Icons.star : Icons.star_border,
+                  color: _kinoGreen,
+                  size: 24,
+                ),
+                onPressed: () => vm.setRating(title, i),
+              ),
+            const SizedBox(width: 10),
+            IconButton(
+              tooltip: favorite ? 'Favorit entfernen' : 'Favorit',
+              padding: EdgeInsets.zero,
+              onPressed: () => vm.toggleFavorite(item),
+              icon: Icon(
+                favorite ? Icons.favorite : Icons.favorite_border,
+                color: favorite ? _kinoGreen : _kinoMuted,
+              ),
+            ),
+            IconButton(
+              tooltip: seen ? 'Ungesehen' : 'Gesehen',
+              padding: EdgeInsets.zero,
+              onPressed: () => vm.toggleSeen(item),
+              icon: Icon(
+                seen ? Icons.check_circle : Icons.check_circle_outline,
+                color: seen ? _kinoGreen : _kinoMuted,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: noteCtrl,
+          maxLines: 2,
+          style: const TextStyle(color: _kinoText, fontSize: 12),
+          decoration: InputDecoration(
+            hintText: 'Eigene Notiz, z. B. sehr brutal',
+            hintStyle: const TextStyle(color: _kinoMuted, fontSize: 11),
+            filled: true,
+            fillColor: _kinoBg,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+          ),
+          onChanged: (v) => vm.setNote(title, v),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          children: [
+            'Sehr brutal', 'Brutal', 'Gruselig', 'Lustig', 'Empfehlenswert'
+          ].map((tag) {
+            final active = tags.contains(tag);
+            return FilterChip(
+              label: Text(tag,
+                  style: const TextStyle(fontSize: 10)),
+              selected: active,
+              selectedColor: _kinoGreen.withValues(alpha: 0.25),
+              backgroundColor: _kinoBg,
+              side: BorderSide.none,
+              onSelected: (_) {
+                final next = tags.toList();
+                if (next.contains(tag)) {
+                  next.remove(tag);
+                } else {
+                  next.add(tag);
+                }
+                final value = next.join(', ');
+                noteCtrl.text = value;
+                vm.setNote(title, value);
+                setState(() {});
+              },
+            );
+          }).toList(),
+        ),
+      ],
+    );
+  }
+
+  Widget _infoGrid(
+      Map<String, dynamic> d, Map<String, dynamic> item, int runtime) {
+    final rows = <MapEntry<String, String>>[];
+    void add(String label, dynamic value) {
+      final text = value?.toString().trim() ?? '';
+      if (text.isEmpty || text == '–') return;
+      rows.add(MapEntry(label, text));
+    }
+
+    add('Originaltitel', d['original_title']);
+    add('Erscheinungsdatum', d['release_date']);
+    add('Laufzeit', runtime > 0 ? _duration(runtime) : null);
+    add('FSK', d['fsk']);
+    add('Genres', (d['genres'] as List?)?.join(', '));
+    add('Regie', d['director']);
+    add('Drehbuch', d['writer']);
+    add('Produktion', (d['production_companies'] as List?)?.join(', '));
+    add('Länder', (d['production_countries'] as List?)?.join(', '));
+    add('Sprachen', (d['spoken_languages'] as List?)?.join(', '));
+    add('Status', d['status']);
+    add('Staffeln', d['number_of_seasons']);
+    add('Folgen', d['number_of_episodes']);
+    add('TMDB-ID', d['id']);
+    add('IMDb', d['imdb_id']);
+
+    return LayoutBuilder(
+      builder: (ctx, con) {
+        final two = con.maxWidth > 800;
+        final left = <Widget>[];
+        final right = <Widget>[];
+        for (var i = 0; i < rows.length; i++) {
+          (i.isEven ? left : right)
+              .add(_infoLine(rows[i].key, rows[i].value));
+        }
+        if (two) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: left)),
+              const SizedBox(width: 20),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: right)),
+            ],
+          );
+        }
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [...left, ...right]);
+      },
+    );
+  }
+
+  Widget _infoLine(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label,
-              style: const TextStyle(color: _kinoMuted, fontSize: 10)),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(value,
-                  style: const TextStyle(
-                      color: _kinoText,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800)),
-              const SizedBox(width: 6),
-              Text(extra,
-                  style: const TextStyle(color: _kinoGreen, fontSize: 10)),
-            ],
+          SizedBox(
+              width: 110,
+              child: Text(label,
+                  style: const TextStyle(color: _kinoMuted, fontSize: 10))),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(color: _kinoText, fontSize: 11)),
           ),
         ],
       ),
     );
   }
+
+  Widget _seasonCard(dynamic raw, HomeVm vm) {
+    final season = (raw as Map).cast<String, dynamic>();
+    final no = (season['season'] as num?)?.toInt() ?? 0;
+    final episodes = (season['episodes'] as List?) ?? const [];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: _kinoBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: no == 1,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        title: Text('Staffel $no – ${season['name']?.toString() ?? ''}',
+            style: const TextStyle(
+                color: _kinoText, fontSize: 12, fontWeight: FontWeight.w600)),
+        subtitle: Text('${episodes.length} Folgen',
+            style: const TextStyle(color: _kinoMuted, fontSize: 10)),
+        children: [
+          for (final e in episodes)
+            ListTile(
+              dense: true,
+              title: Text(
+                'E${(((e as Map)['episode'] as num?)?.toInt() ?? 0).toString().padLeft(2, '0')} · '
+                '${e['title']?.toString() ?? ''}',
+                style: const TextStyle(color: _kinoText, fontSize: 11),
+              ),
+              subtitle: Text(e['air_date']?.toString() ?? '',
+                  style: const TextStyle(color: _kinoMuted, fontSize: 9)),
+              trailing: IconButton(
+                icon: const Icon(Icons.play_circle_fill,
+                    color: _kinoGreen, size: 22),
+                onPressed: () =>
+                    vm.onPlayEpisode(Map<String, dynamic>.from(e)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
 }

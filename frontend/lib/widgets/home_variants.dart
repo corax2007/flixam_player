@@ -31,6 +31,21 @@ class HomeVm {
   final void Function(String view) onNavigate;
   final void Function(Map<String, dynamic> item) onDownload;
 
+  // Vollständige Filminformationen für das Kino-Detailpanel.
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic> item)
+      loadDetails;
+  final Future<List<Map<String, String>>> Function(String title) loadSources;
+  final bool Function(Map<String, dynamic> item) isFavorite;
+  final bool Function(Map<String, dynamic> item) isSeen;
+  final int Function(String title) ratingFor;
+  final String Function(String title) noteFor;
+  final void Function(Map<String, dynamic> item) toggleFavorite;
+  final void Function(Map<String, dynamic> item) toggleSeen;
+  final void Function(String title, int rating) setRating;
+  final void Function(String title, String note) setNote;
+  final void Function(Map<String, dynamic> person) onCastTap;
+  final void Function(Map<String, dynamic> episode) onPlayEpisode;
+
   const HomeVm({
     required this.data,
     required this.resume,
@@ -53,6 +68,18 @@ class HomeVm {
     required this.onSettings,
     required this.onNavigate,
     required this.onDownload,
+    required this.loadDetails,
+    required this.loadSources,
+    required this.isFavorite,
+    required this.isSeen,
+    required this.ratingFor,
+    required this.noteFor,
+    required this.toggleFavorite,
+    required this.toggleSeen,
+    required this.setRating,
+    required this.setNote,
+    required this.onCastTap,
+    required this.onPlayEpisode,
   });
 }
 
