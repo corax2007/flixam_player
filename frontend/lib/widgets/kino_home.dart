@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'home_variants.dart';
 import 'tv_focusable.dart';
+import 'kino_shell.dart';
 
 const _kinoGreen = Color(0xFF3BB58E);
 const _kinoBg = Color(0xFF0B100E);
@@ -122,172 +123,44 @@ class _KinoHomeViewState extends State<KinoHomeView> {
     );
   }
 
-  Widget _sidebar(bool compact) {
-    final vm = widget.vm;
-    final menu = <Map<String, dynamic>>[
-      {'icon': Icons.dashboard_outlined, 'label': 'Dashboard', 'view': 'home'},
-      {'icon': Icons.movie_outlined, 'label': 'Filme', 'view': 'home'},
-      {'icon': Icons.theaters_outlined, 'label': 'Vorstellungen', 'view': 'series'},
-      {'icon': Icons.playlist_play, 'label': 'Playlist', 'view': 'playlist'},
-      {'icon': Icons.favorite_border, 'label': 'Favoriten', 'view': 'favorites'},
-      {'icon': Icons.play_circle_outline, 'label': 'Fortsetzen', 'view': 'resume'},
-      {'icon': Icons.file_download_outlined, 'label': 'Downloads', 'view': 'downloads'},
-      {'icon': Icons.live_tv_outlined, 'label': 'Live TV', 'view': 'live'},
-    ];
-    return Container(
-      width: compact ? 66 : 220,
-      margin: const EdgeInsets.all(12),
-      padding: EdgeInsets.symmetric(vertical: 18, horizontal: compact ? 8 : 14),
-      decoration: BoxDecoration(
-        color: _kinoCard,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.05)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.local_florist, color: _kinoGreen, size: compact ? 20 : 24),
-              if (!compact) ...[
-                const SizedBox(width: 8),
-                const Text(
-                  'FLIXAM',
-                  style: TextStyle(
-                    color: _kinoText,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.5,
-                  ),
-                ),
-              ],
-            ],
+  Future<void> _openSearchDialog() async {
+    final ctrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Suche'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Titel suchen ...'),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Abbrechen'),
           ),
-          const SizedBox(height: 26),
-          if (!compact)
-            const Padding(
-              padding: EdgeInsets.only(left: 8, bottom: 8),
-              child: Text('MENÜ',
-                  style: TextStyle(
-                      color: _kinoMuted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.4)),
-            ),
-          Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: menu.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
-              itemBuilder: (ctx, i) {
-                final e = menu[i];
-                final active = e['label'] == 'Filme';
-                return TvFocusable(
-                  onTap: () => vm.onNavigate(e['view'] as String),
-                  builder: (focused) => Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-                    decoration: BoxDecoration(
-                      color: active || focused
-                          ? _kinoGreen.withValues(alpha: 0.2)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(e['icon'] as IconData,
-                            size: 18,
-                            color: active || focused ? _kinoGreen : _kinoMuted),
-                        if (!compact) ...[
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              e['label'] as String,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  color: active || focused
-                                      ? _kinoText
-                                      : _kinoMuted,
-                                  fontSize: 12,
-                                  fontWeight: active
-                                      ? FontWeight.w700
-                                      : FontWeight.w500),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Suchen'),
           ),
-          if (!compact) ...[
-            const Padding(
-              padding: EdgeInsets.only(left: 8, top: 10, bottom: 8),
-              child: Text('SYSTEM',
-                  style: TextStyle(
-                      color: _kinoMuted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.4)),
-            ),
-            _sideItem(Icons.settings_outlined, 'Einstellungen', vm.onSettings),
-            _sideItem(Icons.person_outline, 'Profil', vm.onSettings),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    _kinoGreen.withValues(alpha: 0.22),
-                    Colors.transparent,
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: const [
-                      Text('Flixam',
-                          style: TextStyle(
-                              color: _kinoText,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700)),
-                      Spacer(),
-                      Text('Premium',
-                          style: TextStyle(color: _kinoGreen, fontSize: 9)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  const Text('Alle Quellen, ein Player.',
-                      style: TextStyle(color: _kinoMuted, fontSize: 9)),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
+    if (result != null && result.isNotEmpty && mounted) {
+      widget.vm.onSearch(result);
+    }
+    ctrl.dispose();
   }
 
-  Widget _sideItem(IconData icon, String label, VoidCallback onTap) {
-    return TvFocusable(
-      onTap: onTap,
-      builder: (focused) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: focused ? _kinoGreen : _kinoMuted),
-            const SizedBox(width: 12),
-            Text(label,
-                style: TextStyle(
-                    color: focused ? _kinoText : _kinoMuted, fontSize: 12)),
-          ],
-        ),
-      ),
-    );
+  Widget _sidebar(bool compact) {
+    final vm = widget.vm;
+    return KinoNav(
+      activeView: vm.activeView,
+      onNavigate: vm.onNavigate,
+      onSettings: vm.onSettings,
+      onSearch: (query) => _openSearchDialog(),
+    ).buildRail(compact);
   }
 
   Widget _topBar(bool compact) {

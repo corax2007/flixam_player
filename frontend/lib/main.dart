@@ -12,6 +12,7 @@ import 'services/settings_service.dart';
 import 'services/ai_service.dart';
 import 'services/theme_service.dart';
 import 'widgets/home_variants.dart';
+import 'widgets/kino_shell.dart';
 import 'services/user_prefs.dart';
 import 'services/browser_resolver.dart';
 import 'services/availability_service.dart';
@@ -5449,6 +5450,88 @@ class _HomePageState extends State<HomePage> {
     ];
   }
 
+  bool get _useKino => appSettings.homeDesign == 3 && !Platform.isAndroid;
+
+  String _kinoPageTitle() {
+    if (showFavorites) return 'Favoriten';
+    if (showResume) return 'Fortsetzen';
+    if (showDownloads) return 'Downloads';
+    if (showLiveTv) return 'Live TV';
+    if (showPlaylist) return 'Playlist';
+    if (showAddonCatalog) return 'Addon-Bestand';
+    if (showNewSeries) return 'Neue Serien';
+    if (showProviderNew) return 'Neu bei Anbietern';
+    if (showSourceEpisodes) return sourceEpisodesTitle;
+    if (currentTitle.isNotEmpty) return currentTitle;
+    return 'Filme';
+  }
+
+  String _kinoActiveView() {
+    if (showFavorites) return 'favorites';
+    if (showResume) return 'resume';
+    if (showDownloads) return 'downloads';
+    if (showLiveTv) return 'live';
+    if (showPlaylist) return 'playlist';
+    if (showAddonCatalog) return 'addon';
+    if (showNewSeries || showProviderNew || showSourceEpisodes) return 'series';
+    return 'movies';
+  }
+
+  Future<void> _kinoSearch(String query) async {
+    searchCtrl.text = query;
+    await _search(applyFilters: false);
+  }
+
+  Widget _kinoShell({required Widget child}) {
+    return KinoShell(
+      title: _kinoPageTitle(),
+      searchCtrl: searchCtrl,
+      onSearch: _kinoSearch,
+      onRefresh: _refreshAll,
+      onSettings: _showSettings,
+      nav: KinoNav(
+        activeView: _kinoActiveView(),
+        onNavigate: (view) {
+          switch (view) {
+            case 'home':
+              _goHome();
+              break;
+            case 'search':
+              _kinoSearch('');
+              break;
+            case 'movies':
+              _browseRoot();
+              break;
+            case 'series':
+              _toggleNewSeries();
+              break;
+            case 'playlist':
+              _togglePlaylist();
+              break;
+            case 'favorites':
+              _activateView('favorites');
+              break;
+            case 'resume':
+              _toggleResume();
+              break;
+            case 'downloads':
+              _toggleDownloads();
+              break;
+            case 'live':
+              _toggleLiveTv();
+              break;
+            case 'addon':
+              _toggleAddonCatalog();
+              break;
+          }
+        },
+        onSettings: _showSettings,
+        onSearch: _kinoSearch,
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildHomeVariant(int variant) {
     final sections = ((homeData?['sections'] as List?) ?? []);
     final heroes = <Map<String, dynamic>>[];
@@ -6250,7 +6333,9 @@ class _HomePageState extends State<HomePage> {
   /// Bei Aether bekommt alles links Platz für die Sidebar - nur der Hero
   /// bleibt full-bleed und läuft hinter der Seitenleiste durch.
   List<Widget> _aetherAwareSlivers(List<Widget> slivers) {
-    if (appSettings.layout != 1 || Platform.isAndroid) return slivers;
+    if (appSettings.layout != 1 || Platform.isAndroid || _useKino) {
+      return slivers;
+    }
     return [
       for (final sliver in slivers)
         if (sliver is SliverToBoxAdapter &&
@@ -6268,7 +6353,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildContentScroller() {
     return CustomScrollView(
             slivers: _aetherAwareSlivers([
-              if (appSettings.layout != 1) ...[
+              if (appSettings.layout != 1 && !_useKino) ...[
               SliverAppBar(
                 pinned: true,
                 backgroundColor: Colors.transparent,
@@ -6593,6 +6678,8 @@ class _HomePageState extends State<HomePage> {
                   ? 0
                   : appSettings.homeDesign,
             ))
+          else if (_useKino && !showPlayer)
+            Positioned.fill(child: _kinoShell(child: _buildContentScroller()))
           else if (appSettings.layout == 1 && !Platform.isAndroid)
             Positioned.fill(
               child: Stack(
