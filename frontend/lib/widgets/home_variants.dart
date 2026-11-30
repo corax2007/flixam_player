@@ -44,7 +44,9 @@ class HomeVm {
   final void Function(String title, int rating) setRating;
   final void Function(String title, String note) setNote;
   final void Function(Map<String, dynamic> person) onCastTap;
-  final void Function(Map<String, dynamic> episode) onPlayEpisode;
+  final void Function(
+          Map<String, dynamic> episode, List<Map<String, dynamic>> following)
+      onPlayEpisode;
 
   const HomeVm({
     required this.data,

@@ -1122,21 +1122,26 @@ class _KinoHomeViewState extends State<KinoHomeView> {
         subtitle: Text('${episodes.length} Folgen',
             style: const TextStyle(color: _kinoMuted, fontSize: 10)),
         children: [
-          for (final e in episodes)
+          for (var ei = 0; ei < episodes.length; ei++)
             ListTile(
               dense: true,
               title: Text(
-                'E${(((e as Map)['episode'] as num?)?.toInt() ?? 0).toString().padLeft(2, '0')} · '
-                '${e['title']?.toString() ?? ''}',
+                'E${(((episodes[ei] as Map)['episode'] as num?)?.toInt() ?? 0).toString().padLeft(2, '0')} · '
+                '${episodes[ei]['title']?.toString() ?? ''}',
                 style: const TextStyle(color: _kinoText, fontSize: 11),
               ),
-              subtitle: Text(e['air_date']?.toString() ?? '',
+              subtitle: Text(episodes[ei]['air_date']?.toString() ?? '',
                   style: const TextStyle(color: _kinoMuted, fontSize: 9)),
               trailing: IconButton(
                 icon: const Icon(Icons.play_circle_fill,
                     color: _kinoGreen, size: 22),
-                onPressed: () =>
-                    vm.onPlayEpisode(Map<String, dynamic>.from(e)),
+                onPressed: () => vm.onPlayEpisode(
+                  Map<String, dynamic>.from(episodes[ei] as Map),
+                  episodes
+                      .skip(ei + 1)
+                      .map((x) => Map<String, dynamic>.from(x as Map))
+                      .toList(),
+                ),
               ),
             ),
         ],

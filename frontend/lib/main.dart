@@ -5540,10 +5540,14 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         },
-        onPlayEpisode: (ep) => _play(
-          ep['url']?.toString() ?? '',
-          ep['title']?.toString() ?? 'Folge',
-        ),
+        onPlayEpisode: (ep, following) {
+          final queue = [ep, ...following].map((e) {
+            final m = Map<String, dynamic>.from(e);
+            m.putIfAbsent('showTitle', () => '');
+            return m;
+          }).toList();
+          _playEpisodes(queue);
+        },
       ),
       variant,
     );
@@ -6708,7 +6712,10 @@ class _HomePageState extends State<HomePage> {
                                   ),
                                 Text(
                                   '${_fmtClock(playerPosition)} / ${_fmtClock(playerDuration)}'
-                                  '${_endClock().isNotEmpty ? '  ·  bis ${_endClock()} Uhr' : ''}',
+                                  '${_endClock().isNotEmpty ? '  ·  bis ${_endClock()} Uhr' : ''}'
+                                  '${_episodeQueue.isNotEmpty
+                                      ? '  ·  Folge ${_episodeIndex + 1}/${_episodeQueue.length + 1}'
+                                      : ''}',
                                   style: const TextStyle(fontSize: 11, color: Colors.white70),
                                 ),
                                 Row(
@@ -6745,6 +6752,19 @@ class _HomePageState extends State<HomePage> {
                                         tooltip: 'Nächster Sender',
                                         onPressed: () => _switchLiveChannel(1),
                                         icon: const Icon(Icons.skip_next),
+                                      ),
+                                    ],
+                                    if (!playerFromLive &&
+                                        _episodeIndex < _episodeQueue.length) ...[
+                                      const SizedBox(width: 6),
+                                      IconButton(
+                                        tooltip: 'Nächste Folge',
+                                        onPressed: _playNextEpisode,
+                                        icon: const Icon(
+                                          Icons.skip_next,
+                                          color: Colors.amber,
+                                          size: 30,
+                                        ),
                                       ),
                                     ],
                                   ],
