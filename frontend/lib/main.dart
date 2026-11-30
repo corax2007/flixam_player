@@ -560,12 +560,23 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  Future<void> _search() async {
-    setState(() => loading = true);
+  /// `[applyFilters]` gilt nur fuer die Suche in den Einstellungen. Die
+  /// globale Suche oben ignoriert Jahr/Genre/Typ/Quelle, sonst findet sie bei
+  /// gesetzten Filtern (z. B. „Jahr 2026") nichts.
+  Future<void> _search({bool applyFilters = true}) async {
     final query = searchCtrl.text.trim();
-    final year = yearCtrl.text.trim();
+    if (!applyFilters && query.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bitte einen Suchbegriff eingeben.')),
+        );
+      }
+      return;
+    }
+    setState(() => loading = true);
+    final year = applyFilters ? yearCtrl.text.trim() : '';
     List<dynamic> items;
-    if (query.isEmpty && year.isNotEmpty) {
+    if (applyFilters && query.isEmpty && year.isNotEmpty) {
       // Nur ein Jahr eingegeben -> TMDB-Discover nach Jahr.
       final movies = await TmdbService.instance.byYear(year, 'movie');
       final series = await TmdbService.instance.byYear(year, 'tv');
@@ -575,9 +586,9 @@ class _HomePageState extends State<HomePage> {
         addon,
         query,
         year: year,
-        genre: selectedGenre,
-        type: filterType,
-        source: Platform.isAndroid ? selectedSource : null,
+        genre: applyFilters ? selectedGenre : null,
+        type: applyFilters ? filterType : null,
+        source: applyFilters && Platform.isAndroid ? selectedSource : null,
       );
     }
     setState(() {
@@ -5445,7 +5456,7 @@ class _HomePageState extends State<HomePage> {
         onTrailer: (key, title) => _openTrailer(key, title),
         onSearch: (query) async {
           searchCtrl.text = query;
-          await _search();
+          await _search(applyFilters: false);
         },
         onSettings: _showSettings,
         onNavigate: (view) {
@@ -5986,14 +5997,14 @@ class _HomePageState extends State<HomePage> {
                   borderSide: BorderSide.none,
                 ),
               ),
-              onSubmitted: (_) => _search(),
+              onSubmitted: (_) => _search(applyFilters: false),
             ),
           ),
           const SizedBox(height: 10),
           _aetherNavItem(Icons.home_outlined, 'Home',
               active: showHome && _noSpecialView, onTap: _goHome),
           _aetherNavItem(Icons.search, 'Suche',
-              active: false, onTap: () => _search()),
+              active: false, onTap: () => _search(applyFilters: false)),
           _aetherNavItem(Icons.movie_outlined, 'Filme',
               active: !showHome && _noSpecialView,
               onTap: _browseRoot),
@@ -6296,12 +6307,15 @@ class _HomePageState extends State<HomePage> {
                           fillColor: surf(context),
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
                         ),
-                        onSubmitted: (_) => _search(),
+                        onSubmitted: (_) => _search(applyFilters: false),
                       ),
                     ),
                     const SizedBox(width: 8),
                     TextButton(onPressed: _goHome, child: const Text('Home')),
-                    TextButton(onPressed: () => _search(), child: const Text('Suche')),
+                    TextButton(
+                      onPressed: () => _search(applyFilters: false),
+                      child: const Text('Suche'),
+                    ),
                     if (!Platform.isAndroid)
                       TextButton(onPressed: () => _browseRoot(), child: const Text('Browse')),
                     if (!Platform.isAndroid)
