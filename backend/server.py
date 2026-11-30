@@ -536,6 +536,9 @@ def _collect_pages(addon_id: str, first_url: str, max_pages: int = 5):
     return result
 
 
+# Quellen, die nachweislich nur Filme anbieten (keine Serien).
+MOVIE_ONLY_CATALOG_SITES = {"filmo"}
+
 ADDON_CATALOG_SITES = [
     "animetoast", "aniworld", "burningseries", "einschalten", "filmo",
     "filmpalast", "hdfilme", "internetarchive", "kellerkino", "kinoger",
@@ -859,7 +862,11 @@ def addon_catalog(site: str = Query(""), type: str = Query("movie"),
              if any(w in str(i.get("title") or "").lower() for w in wanted)),
             None,
         )
-        if not menu:
+        if not menu and (type == "movie" or
+                         site not in MOVIE_ONLY_CATALOG_SITES):
+            # filmo ist inzwischen eine reine Filmseite - dort wuerde der
+            # Startseiten-Fallback Filme als Serien ausgeben. Bei anderen
+            # Quellen (z. B. serienstream) ist der Fallback sinnvoll.
             menu = next(
                 (i for i in root
                  if any(w in str(i.get("title") or "").lower()
