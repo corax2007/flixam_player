@@ -55,6 +55,15 @@ class FlixamApp extends StatefulWidget {
 class _FlixamAppState extends State<FlixamApp> {
   final AppSettings settings = AppSettings.load();
 
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid) {
+      // Fire TV: Joyn-Palette und die bewaehrte Sidebar-Struktur verwenden.
+      settings.design = 5;
+    }
+  }
+
   void _onDesignChanged(int index) {
     setState(() => settings.design = index);
   }
@@ -6322,9 +6331,9 @@ class _HomePageState extends State<HomePage> {
               children: [
                 Icon(Icons.movie_filter_outlined, color: d.accent, size: 22),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'AETHER',
+                    Platform.isAndroid ? 'FLIXAM' : 'AETHER',
                     style: TextStyle(
                       fontSize: 15,
                       letterSpacing: 3,

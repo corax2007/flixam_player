@@ -71,6 +71,15 @@ const List<FlixamDesign> flixamDesigns = [
     accentSoft: Color(0x33FFB74D),
     overlay: Color(0xB3100C08),
   ),
+  FlixamDesign(
+    id: 'joyn',
+    name: 'TV (Joyn)',
+    background: Color(0xFF0D0F14),
+    surface: Color(0xFF161922),
+    accent: Color(0xFFC8FF00),
+    accentSoft: Color(0x33C8FF00),
+    overlay: Color(0xB30D0F14),
+  ),
 ];
 
 FlixamDesign designAt(int index) =>
