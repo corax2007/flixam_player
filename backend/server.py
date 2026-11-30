@@ -946,7 +946,10 @@ def addon_catalog(site: str = Query(""), type: str = Query("movie"),
         if poster:
             item["poster_url"] = poster
 
-    _TMDB_CACHE[cache_key] = out
+    # Leere Resultate (z. B. voruebergehend blockierte Site) nicht cachen,
+    # sonst bleibt „keine Serien" bis zumnaechsten Neustart haengen.
+    if out:
+        _TMDB_CACHE[cache_key] = out
     return {"items": out, "count": len(out)}
 
 

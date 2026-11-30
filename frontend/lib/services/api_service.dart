@@ -149,7 +149,7 @@ class ApiService {
     }
   }
 
-  Future<List<dynamic>> addonCatalog(
+  Future<List<dynamic>?> addonCatalog(
     String site,
     String type, {
     int pages = 10,
@@ -165,7 +165,7 @@ class ApiService {
       final j = jsonDecode(r.body) as Map<String, dynamic>;
       return (j['items'] as List?) ?? [];
     } catch (_) {
-      return [];
+      return null;
     }
   }
 

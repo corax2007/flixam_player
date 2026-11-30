@@ -149,6 +149,7 @@ class _HomePageState extends State<HomePage> {
   String addonCatalogType = 'movie';
   int addonCatalogPages = 10;
   List<dynamic> addonCatalogItems = [];
+  bool addonCatalogError = false;
   bool showNewSeries = false;
   bool newSeriesOriginals = true;
   bool newSeriesLoading = false;
@@ -2750,7 +2751,8 @@ class _HomePageState extends State<HomePage> {
     );
     if (mounted) {
       setState(() {
-        addonCatalogItems = items;
+        addonCatalogItems = items ?? [];
+        addonCatalogError = items == null;
         addonCatalogLoading = false;
       });
     }
@@ -3536,10 +3538,29 @@ class _HomePageState extends State<HomePage> {
       return list;
     }
     if (addonCatalogItems.isEmpty) {
-      list.add(const SliverToBoxAdapter(
+      list.add(SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text('Keine Titel in dieser Quelle gefunden.'),
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(addonCatalogError
+                  ? 'Quelle ${addonCatalogSite ?? ''} konnte nicht geladen werden.'
+                  : 'Keine Serien in ${addonCatalogSite ?? 'dieser Quelle'} gefunden.'),
+              const SizedBox(height: 6),
+              const Text(
+                'Manche Quellen enthalten nur Filme. Z. B. Serienstream, '
+                'Movie2k oder HDFilme haben Serien.',
+                style: TextStyle(fontSize: 11, color: Colors.white54),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => _loadAddonCatalog(),
+                icon: const Icon(Icons.refresh, size: 15),
+                label: const Text('Erneut laden'),
+              ),
+            ],
+          ),
         ),
       ));
       return list;
