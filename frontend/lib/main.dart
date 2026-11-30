@@ -4879,9 +4879,38 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// Alle Titel mit gespeicherter Position, die noch nicht zu Ende sind.
+  /// Aus einem gespeicherten Folgentitel die echte Serien-URL bauen.
+  /// frueher wurde der komplette Titel („Revenge · E5 – Schuld") als
+  /// Suchbegriff verwendet - das landete oft bei der falschen Folge.
+  String _resumeUrlFor(String title) {
+    final clean = title.replaceAll(RegExp(r'\[I\].*?\[/I\]'), '').trim();
+    final episode = RegExp(r'\bE(\d+)\b', caseSensitive: false).firstMatch(clean);
+    if (episode != null) {
+      final season = RegExp(r'\bS(\d+)\b', caseSensitive: false)
+              .firstMatch(clean)?.group(1) ??
+          '1';
+      final series = clean
+          .split(RegExp(r'\s*[·–-]\s*(?:S\d+\s*)?E\d+', caseSensitive: false))
+          .first
+          .trim();
+      if (series.isNotEmpty) {
+        return 'plugin://flixam/search/${Uri.encodeComponent(series)}'
+            '?season=$season&episode=${episode.group(1)}';
+      }
+    }
+    return 'plugin://flixam/search/${Uri.encodeComponent(clean)}';
+  }
+
+  /// Gleiche Folge aus verschiedenen Quellen/Tags nur einmal anzeigen.
+  String _resumeKey(String title) => title
+      .replaceAll(RegExp(r'\[I\].*?\[/I\]'), '')
+      .replaceAll(RegExp(r'[–—]'), '-')
+      .toLowerCase()
+      .trim();
+
   List<Map<String, dynamic>> _resumeItems() {
     final out = <Map<String, dynamic>>[];
-    final seen = <String>[];
+    final seen = <String>{};
 
     bool usableTitle(String title) {
       final l = title.toLowerCase();
@@ -4925,12 +4954,13 @@ class _HomePageState extends State<HomePage> {
           }
         }
       }
-      if (title.isEmpty || seen.contains(title)) return;
+      final canonical = _resumeKey(title);
+      if (title.isEmpty || seen.contains(canonical)) return;
       if (!usableTitle(title)) return;
       final pos = prefs.positionFor(title);
       final dur = prefs.durationFor(title);
       if (pos < 120 || dur < 600 || dur <= pos + 10) return;
-      seen.add(title);
+      seen.add(canonical);
       final copy = Map<String, dynamic>.from(map);
       copy['_pos'] = pos;
       copy['_dur'] = dur;
@@ -4966,7 +4996,7 @@ class _HomePageState extends State<HomePage> {
     for (final entry in prefs.positions.entries) {
       add({
         'title': entry.key,
-        'url': 'plugin://flixam/search/${Uri.encodeComponent(entry.key)}',
+        'url': _resumeUrlFor(entry.key),
       });
     }
     out.sort((a, b) =>
