@@ -159,12 +159,12 @@ class _DetailPageState extends State<DetailPage> {
       if (sameSeasonOnly && started && season['season'] != ep['season']) break;
       for (final e in ((season['episodes'] as List?) ?? [])) {
         final m = (e as Map).cast<String, dynamic>();
-        final isCurrent = !started &&
+        if (!started &&
             m['season'] == ep['season'] &&
-            m['episode'] == ep['episode'];
-        if (isCurrent) started = true;
-        // Die gerade gestartete Folge nicht noch einmal in die Queue legen.
-        if (started && !isCurrent) following.add(m);
+            m['episode'] == ep['episode']) {
+          started = true;
+        }
+        if (started) following.add(m);
       }
     }
     return following;

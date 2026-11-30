@@ -943,10 +943,15 @@ class _HomePageState extends State<HomePage> {
     }
 
     final first = episodes.first;
-    await _play(first['url']?.toString() ?? '', titleFor(first));
+    final firstUrl = first['url']?.toString() ?? '';
+    await _play(firstUrl, titleFor(first));
     _episodeQueue.clear();
     _episodeIndex = 0;
     for (final ep in episodes.skip(1)) {
+      // „Ab hier" enthaelt die gerade gestartete Folge als erstes Element.
+      // Sie wurde oben bereits abgespielt und darf nicht erneut in der
+      // Warteschlange landen - sonst springt „Nächste Folge" zurueck.
+      if ((ep['url']?.toString() ?? '') == firstUrl) continue;
       try {
         final r = await api.resolve(ep['url']?.toString() ?? '');
         final stream = r['stream_url']?.toString() ?? '';
