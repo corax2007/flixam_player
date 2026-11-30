@@ -13,6 +13,9 @@ import 'services/ai_service.dart';
 import 'services/theme_service.dart';
 import 'widgets/home_variants.dart';
 import 'widgets/kino_shell.dart';
+import 'ui/tv/tv_home_screen.dart';
+import 'ui/tv/tv_models.dart';
+import 'ui/tv/tv_shell.dart';
 import 'services/user_prefs.dart';
 import 'services/browser_resolver.dart';
 import 'services/availability_service.dart';
@@ -109,6 +112,9 @@ class _HomePageState extends State<HomePage> {
   String addon = 'xstream';
   String selectedSource = 'Alle';
   List<dynamic> streamingProviders = [];
+  int? tvProviderId;
+  List<dynamic> tvProviderItems = [];
+  bool tvProviderLoading = false;
   int? selectedProviderId;
   String? selectedProviderName;
   List<dynamic> providerMovies = [];
@@ -5532,6 +5538,227 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _tvSearch(String query) async {
+    var text = query.trim();
+    if (text.isEmpty) {
+      final ctrl = TextEditingController();
+      final result = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Suche'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: 'Titel suchen ...'),
+            onSubmitted: (v) => Navigator.of(ctx).pop(v),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Abbrechen'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+              child: const Text('Suchen'),
+            ),
+          ],
+        ),
+      );
+      text = (result ?? '').trim();
+      ctrl.dispose();
+    }
+    if (text.isEmpty || !mounted) return;
+    searchCtrl.text = text;
+    await _search(applyFilters: false);
+  }
+
+  static const bool _tvLeanbackEnabled =
+      bool.fromEnvironment('TV_LEANBACK', defaultValue: false);
+  bool get _useTv => Platform.isAndroid && _tvLeanbackEnabled;
+
+  String _tvPageTitle() {
+    if (showFavorites) return 'Watchlist';
+    if (showResume) return 'Weiterschauen';
+    if (showDownloads) return 'Downloads';
+    if (showLiveTv) return 'Live TV';
+    if (showPlaylist) return 'Playlist';
+    if (showAddonCatalog) return 'Addon-Bestand';
+    if (showNewSeries) return 'Serien';
+    if (showProviderNew) return 'Neu bei Anbietern';
+    if (showSourceEpisodes) return sourceEpisodesTitle;
+    if (currentTitle.isNotEmpty) return currentTitle;
+    return 'Filme';
+  }
+
+  String _tvActiveView() {
+    if (showFavorites) return 'watchlist';
+    if (showNewSeries || showProviderNew || showSourceEpisodes) return 'series';
+    if (showLiveTv || showDownloads || showPlaylist || showAddonCatalog) {
+      return 'home';
+    }
+    return 'movies';
+  }
+
+  void _tvNavigate(String view) {
+    switch (view) {
+      case 'home':
+        _goHome();
+        break;
+      case 'movies':
+        _browseRoot();
+        break;
+      case 'series':
+        _toggleNewSeries();
+        break;
+      case 'watchlist':
+        _activateView('favorites');
+        break;
+      case 'netzwerk':
+        _showSettings();
+        break;
+    }
+  }
+
+  Widget _buildTvShell({required Widget child}) {
+    return FlixamTvShell(
+      title: _tvPageTitle(),
+      activeView: _tvActiveView(),
+      vpnActive: vpnActive,
+      // Es gibt im Projekt keinen Trakt-Service - Status bleibt neutral.
+      traktStatus: null,
+      onNavigate: _tvNavigate,
+      onSettings: _showSettings,
+      onSearch: _tvSearch,
+      child: child,
+    );
+  }
+
+  Widget _buildTvHome() {
+    List<Map<String, dynamic>> itemsOf(String sectionTitle) {
+      for (final section in ((homeData?['sections'] as List?) ?? [])) {
+        if (section is! Map) continue;
+        if (section['title']?.toString() != sectionTitle) continue;
+        return ((section['items'] as List?) ?? [])
+            .whereType<Map>()
+            .map((m) => m.cast<String, dynamic>())
+            .toList();
+      }
+      return [];
+    }
+
+    TvItem? tvItem(dynamic raw) =>
+        raw is Map ? TvItem(raw.cast<String, dynamic>()) : null;
+    final resume = _resumeItems()
+        .map((m) => TvItem(m))
+        .take(12)
+        .toList();
+    final trending = itemsOf('Beliebt diese Woche');
+    final movies = itemsOf('Neu im Kino');
+    final series = itemsOf('Neue Serien');
+    final providerItems = tvProviderItems
+        .whereType<Map>()
+        .map((m) => TvItem(m.cast<String, dynamic>()))
+        .toList();
+    final providerName = streamingProviders
+        .whereType<Map>()
+        .where((p) => p['id'] == tvProviderId)
+        .map((p) => p['name']?.toString() ?? 'Anbieter')
+        .firstOrNull;
+    final hero = tvProviderId != null && providerItems.isNotEmpty
+        ? providerItems.first
+        : (tvItem(heroItem is Map ? heroItem : homeData?['hero']) ??
+            (trending.isNotEmpty ? TvItem(trending.first) : null));
+
+    final lanes = <TvLane>[
+      if (resume.isNotEmpty)
+        TvLane(title: 'Weiterschauen', items: resume, wide: true),
+      if (tvProviderId != null)
+        TvLane(
+          title: tvProviderLoading
+              ? '${providerName ?? 'Anbieter'} wird geladen …'
+              : 'Auf ${providerName ?? 'Anbieter'}',
+          items: providerItems.take(24).toList(),
+        )
+      else ...[
+        if (trending.isNotEmpty)
+          TvLane(
+              title: 'Trending auf TMDB',
+              items: trending.take(16).map((m) => TvItem(m)).toList()),
+        if (movies.isNotEmpty)
+          TvLane(
+              title: 'Beliebte Filme',
+              items: movies.take(16).map((m) => TvItem(m)).toList()),
+        if (series.isNotEmpty)
+          TvLane(
+              title: 'Top Serien',
+              items: series.take(16).map((m) => TvItem(m)).toList()),
+      ],
+    ];
+
+    return TvHomeScreen(
+      data: TvHomeData(
+        hero: hero,
+        lanes: lanes,
+        providers: streamingProviders
+            .whereType<Map>()
+            .map((m) => m.cast<String, dynamic>())
+            .toList(),
+        selectedProviderId: tvProviderId,
+        vpnActive: vpnActive,
+        // Im Projekt existiert kein Trakt-Dienst - daher kein Status erfunden.
+        traktStatus: null,
+        isFavorite: (item) => prefs.isFavorite(item.raw),
+        isSeen: (item) => prefs.isSeen(item.raw),
+        ratingOf: (title) => prefs.ratingFor(title),
+      ),
+      callbacks: TvCallbacks(
+        onPlay: (item) => _play(item.url, item.title),
+        onToggleFavorite: (item) async {
+          await prefs.toggleFavorite(item.raw);
+          if (mounted) setState(() {});
+        },
+        onToggleSeen: (item) async {
+          await prefs.toggleSeen(item.raw);
+          if (mounted) setState(() {});
+        },
+        onTrailer: (item) async {
+          final d = await api.details(
+            title: item.title,
+            year: item.year.isNotEmpty ? item.year : null,
+            type: item.mediaType.isNotEmpty ? item.mediaType : null,
+          );
+          final key = d['trailer']?.toString() ?? '';
+          if (key.isNotEmpty && mounted) _openTrailer(key, item.title);
+        },
+        onProviderSelected: (id) async {
+          if (id == null) {
+            setState(() {
+              tvProviderId = null;
+              tvProviderItems = [];
+              tvProviderLoading = false;
+            });
+            return;
+          }
+          setState(() {
+            tvProviderId = id;
+            tvProviderItems = [];
+            tvProviderLoading = true;
+          });
+          final items = await api.providerItems(id);
+          if (!mounted || tvProviderId != id) return;
+          setState(() {
+            tvProviderItems = items;
+            tvProviderLoading = false;
+          });
+        },
+        onSearch: _tvSearch,
+        onNavigate: _tvNavigate,
+        onSettings: _showSettings,
+        onRefresh: _refreshAll,
+      ),
+    );
+  }
+
   Widget _buildHomeVariant(int variant) {
     final sections = ((homeData?['sections'] as List?) ?? []);
     final heroes = <Map<String, dynamic>>[];
@@ -6353,7 +6580,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildContentScroller() {
     return CustomScrollView(
             slivers: _aetherAwareSlivers([
-              if (appSettings.layout != 1 && !_useKino) ...[
+              if (appSettings.layout != 1 && !_useKino && !_useTv) ...[
               SliverAppBar(
                 pinned: true,
                 backgroundColor: Colors.transparent,
@@ -6667,19 +6894,24 @@ class _HomePageState extends State<HomePage> {
           if (Platform.isAndroid) BrowserResolver.instance.buildHiddenView(),
           // Kino ist auf Fire TV nicht stabil (schwarzer Bildschirm) und
           // wird dort auf das Original-Home zurueckgefuehrt.
-          if ((Platform.isAndroid && appSettings.homeDesign == 3 ? 0
-                  : appSettings.homeDesign) >= 1 &&
+          if (!Platform.isAndroid &&
+              appSettings.homeDesign >= 1 &&
               appSettings.homeDesign <= 3 &&
               showHome &&
               !showPlayer &&
               selectedProviderId == null)
-            Positioned.fill(child: _buildHomeVariant(
-              Platform.isAndroid && appSettings.homeDesign == 3
-                  ? 0
-                  : appSettings.homeDesign,
-            ))
+            Positioned.fill(child: _buildHomeVariant(appSettings.homeDesign))
           else if (_useKino && !showPlayer)
             Positioned.fill(child: _kinoShell(child: _buildContentScroller()))
+          else if (_useTv &&
+              showHome &&
+              !showPlayer &&
+              selectedProviderId == null)
+            Positioned.fill(child: _buildTvHome())
+          else if (_useTv && !showPlayer)
+            Positioned.fill(
+              child: _buildTvShell(child: _buildContentScroller()),
+            )
           else if (appSettings.layout == 1 && !Platform.isAndroid)
             Positioned.fill(
               child: Stack(
