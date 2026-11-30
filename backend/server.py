@@ -1902,6 +1902,15 @@ def _resolve_flixam_search_candidates(url: str) -> list[str]:
         ranked = sorted(candidates, key=score, reverse=True)
         if not ranked or score(ranked[0]) < 20:
             return []
+
+        def same_title(candidate) -> bool:
+            # Nur wirklich derselbe Titel - keine aehnlichen Serien.
+            t = re.sub(
+                r"\[I\].*?\[/I\]", "",
+                _clean_title(str(candidate.get("title") or "")),
+            ).strip().lower()
+            return t == clean or set(t.split()) == tokens
+
         if wanted_source:
             source_ranked = [
                 c for c in ranked
@@ -1913,9 +1922,11 @@ def _resolve_flixam_search_candidates(url: str) -> list[str]:
         # Serien-Folge: passende Staffel/Folge im Addon aufloesen
         if wanted_season and wanted_episode:
             episode_urls = []
+            # Nur exakte Titel: sonst landet man bei „Tokyo Revengers" oder
+            # „Masamune-kun no Revenge", wenn die echte Quelle ausfaellt.
             for candidate in ranked:
-                if score(candidate) < 15:
-                    break
+                if score(candidate) < 60 or not same_title(candidate):
+                    continue
                 if "function=showSeasons" in str(candidate.get("url") or ""):
                     episode_url = _resolve_episode_url(
                         str(candidate.get("url")), wanted_season, wanted_episode
@@ -1924,14 +1935,25 @@ def _resolve_flixam_search_candidates(url: str) -> list[str]:
                         episode_urls.append(episode_url)
             if episode_urls:
                 return episode_urls
+            # Keine exakte Serie gefunden -> KEIN Fallback auf aehnliche Titel
+            # oder den gleichnamigen Film, sonst wird die falsche Folge
+            # (oder ein ganz anderer Film) abgespielt.
+            if wanted_season and wanted_episode:
+                return []
         out = []
-        for candidate in ranked:
-            if score(candidate) < 15:
-                break
-            candidate_url = str(candidate.get("url") or "")
-            if candidate_url and candidate_url not in out:
-                out.append(candidate_url)
-            if len(out) >= 10:
+        # Erst exakte Treffer, dann (nur wenn nichts da ist) aehnliche Titel.
+        for only_exact in (True, False):
+            for candidate in ranked:
+                if score(candidate) < 15:
+                    break
+                if only_exact and not same_title(candidate):
+                    continue
+                candidate_url = str(candidate.get("url") or "")
+                if candidate_url and candidate_url not in out:
+                    out.append(candidate_url)
+                if len(out) >= 10:
+                    break
+            if out:
                 break
         return out
 
@@ -2160,7 +2182,13 @@ def resolve(body: dict):
 
     result = {"stream_url": stream_url, "headers": headers}
     if not stream_url:
-        result["message"] = "Kein abspielbarer Stream gefunden"
+        if "season=" in url.lower() and "episode=" in url.lower():
+            result["message"] = (
+                "Für diese Folge wurde keine passende Serienquelle gefunden. "
+                "Bitte eine andere Quelle wählen."
+            )
+        else:
+            result["message"] = "Kein abspielbarer Stream gefunden"
     return result
 
 
