@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'kino_check_service.dart';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 
@@ -101,19 +102,36 @@ class TmdbService {
   /// Trailer-Key auch ohne TMDB-ID (z. B. Backend-Suchergebnisse).
   Future<String?> trailerKeyForTitle(String title) async {
     final base = await _findBase(title, null);
-    return trailerKey(base?['id']);
+    return trailerKey(
+      base?['id'],
+      mediaType: base?['media_type']?.toString(),
+    );
   }
 
-  /// YouTube-Trailer-Key zu einer TMDB-ID.
-  Future<String?> trailerKey(dynamic id) async {
+  /// YouTube-Trailer-Key zu einer TMDB-ID. TMDB zuerst, KinoCheck als
+  /// Fallback - die Wiedergabe nutzt weiterhin youtube://.
+  Future<String?> trailerKey(dynamic id, {String? mediaType}) async {
     if (id == null) return null;
-    final data = await _get('movie/$id/videos') ?? {};
+    final mt = mediaType == 'tv' ? 'tv' : 'movie';
+    final data = await _get('$mt/$id/videos') ?? {};
     final results = (data['results'] as List?) ?? [];
     for (final v in results) {
       if (v['site'] == 'YouTube' &&
           (v['type'] == 'Trailer' || v['type'] == 'Teaser')) {
-        return v['key']?.toString();
+        final key = v['key']?.toString() ?? '';
+        if (key.isNotEmpty) return key;
       }
+    }
+    final fallback = await KinoCheckService.instance.trailerKey(
+      tmdbId: id,
+      mediaType: mt,
+    );
+    if (fallback != null) return fallback;
+    if (mediaType == null) {
+      return KinoCheckService.instance.trailerKey(
+        tmdbId: id,
+        mediaType: 'tv',
+      );
     }
     return null;
   }
@@ -698,6 +716,13 @@ class TmdbService {
         trailer = v['key']?.toString() ?? '';
         break;
       }
+    }
+    if (trailer.isEmpty && id != null) {
+      trailer = await KinoCheckService.instance.trailerKey(
+            tmdbId: id,
+            mediaType: mt,
+          ) ??
+          '';
     }
 
     final release = (data['release_date'] ?? data['first_air_date'] ?? '').toString();

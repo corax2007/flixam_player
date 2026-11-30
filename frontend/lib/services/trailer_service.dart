@@ -12,7 +12,10 @@ class TrailerService {
     final items = ((first?['items'] as List?) ?? []).cast<Map<String, dynamic>>();
     final candidates = items.take(20).toList();
     final keys = await Future.wait(
-      candidates.map((m) => TmdbService.instance.trailerKey(m['id'])),
+      candidates.map((m) => TmdbService.instance.trailerKey(
+          m['id'],
+          mediaType: m['media_type']?.toString(),
+        )),
     );
     final out = <Map<String, dynamic>>[];
     for (var i = 0; i < candidates.length; i++) {
@@ -30,7 +33,10 @@ class TrailerService {
     final movies = await TmdbService.instance.search(term);
     final candidates = movies.take(12).toList();
     final keys = await Future.wait(
-      candidates.map((m) => TmdbService.instance.trailerKey(m['id'])),
+      candidates.map((m) => TmdbService.instance.trailerKey(
+          m['id'],
+          mediaType: m['media_type']?.toString(),
+        )),
     );
     final out = <Map<String, dynamic>>[];
     for (var i = 0; i < candidates.length; i++) {

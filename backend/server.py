@@ -1040,6 +1040,36 @@ def tmdb_genres(type: str = Query("movie")):
     }
 
 
+_KINOCHECK_CACHE = {}
+
+
+def _kinocheck_trailer(tmdb_id, media_type: str) -> str:
+    """Fallback-Trailer (YouTube-Key) von KinoCheck, wenn TMDB nichts hat."""
+    if not tmdb_id:
+        return ""
+    key = f"kinocheck|{media_type}|{tmdb_id}"
+    if key in _KINOCHECK_CACHE:
+        return _KINOCHECK_CACHE[key]
+    path = "shows" if media_type == "tv" else "movies"
+    try:
+        with _vpn_proxy_context() as proxies:
+            r = requests.get(
+                f"https://api.kinocheck.com/{path}",
+                params={"tmdb_id": tmdb_id, "language": "de"},
+                timeout=12,
+                proxies=proxies,
+            )
+        if r.status_code == 200:
+            trailer = (r.json() or {}).get("trailer") or {}
+            result = str(trailer.get("youtube_video_id") or "")
+        else:
+            result = ""
+    except Exception:
+        result = ""
+    _KINOCHECK_CACHE[key] = result
+    return result
+
+
 @app.get("/tmdb/details")
 def tmdb_details(title: str = Query(""), year: str = Query(None), type: str = Query(None)):
     """Vollstaendige TMDB-Details fuer ein Item (Cast, FSK, Laufzeit ...)."""
@@ -1108,6 +1138,8 @@ def tmdb_details(title: str = Query(""), year: str = Query(None), type: str = Qu
         if v.get("site") == "YouTube" and v.get("type") == "Trailer":
             trailer = v.get("key") or ""
             break
+    if not trailer and data.get("id"):
+        trailer = _kinocheck_trailer(data["id"], mt)
 
     runtime = data.get("runtime") or 0
     if not runtime and data.get("episode_run_time"):
