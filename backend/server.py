@@ -30,7 +30,7 @@ REQUESTS_LIB = os.path.join(ADDONS_DIR, "script.module.requests", "lib")
 
 # 1. sys.path setup
 paths = [KODI_MOCKS, RESOLVEURL_LIB, KODI_SIX_LIBS, INFOTAGGER_LIB, SIMPLEJSON_LIB, REQUESTS_LIB]
-for addon in ("plugin.video.xstream", "plugin.video.xship"):
+for addon in ("plugin.video.xstream", "plugin.video.xship", "plugin.video.vavoo"):
     paths.append(os.path.join(ADDONS_DIR, addon))
 for p in reversed(paths):
     if p not in sys.path:
