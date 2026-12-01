@@ -1829,7 +1829,8 @@ class _HomePageState extends State<HomePage> {
                         await _loadHome();
                       },
                     ),
-                  Text('Aktives Addon: ${addon == 'xstream' ? 'xStream' : 'xShip'}',
+                  Text(
+                      'Aktives Addon: ${addon == 'xstream' ? 'xStream' : (addon == 'xship' ? 'xShip' : 'VAVOO.TO')}',
                       style: const TextStyle(fontSize: 13)),
                   const SizedBox(height: 10),
                   Text('Eigene Quellen: ${CustomSources.path}',
@@ -2526,7 +2527,7 @@ class _HomePageState extends State<HomePage> {
     setState(() => loading = true);
     List<dynamic> items = [];
     try {
-      items = await api.search('xstream', clean);
+      items = await api.search(addon, clean);
     } catch (_) {}
     if (!mounted) return;
     setState(() => loading = false);
@@ -6556,7 +6557,7 @@ class _HomePageState extends State<HomePage> {
                   Text('VPN',
                       style: TextStyle(fontSize: 10, color: Colors.white54)),
                   const Spacer(),
-                  for (final a in ['xstream', 'xship'])
+                  for (final a in ['xstream', 'xship', 'vavoo'])
                     Padding(
                       padding: const EdgeInsets.only(left: 4),
                       child: InkWell(
@@ -6570,7 +6571,7 @@ class _HomePageState extends State<HomePage> {
                             border: Border.all(color: Colors.white24),
                           ),
                           child: Text(
-                            a == 'xstream' ? 'xS' : 'xSh',
+                            a == 'xstream' ? 'xS' : (a == 'xship' ? 'xSh' : 'VAVOO.TO'),
                             style: TextStyle(
                               fontSize: 9,
                               color: addon == a ? Colors.black : Colors.white70,
@@ -6672,6 +6673,7 @@ class _HomePageState extends State<HomePage> {
                         segments: const [
                           ButtonSegment(value: 'xstream', label: Text('xStream')),
                           ButtonSegment(value: 'xship', label: Text('xShip')),
+                          ButtonSegment(value: 'vavoo', label: Text('VAVOO.TO')),
                         ],
                         selected: {addon},
                         onSelectionChanged: (s) => setState(() => addon = s.first),
