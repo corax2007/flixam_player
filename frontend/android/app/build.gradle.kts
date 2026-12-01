@@ -18,7 +18,7 @@ android {
     defaultConfig {
         applicationId = "de.flixam.player"
         // Fire TV Sticks mit Android 5.1 (API 22) werden unterstuetzt.
-        minSdk = flutter.minSdkVersion
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
