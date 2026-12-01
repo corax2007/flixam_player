@@ -98,7 +98,12 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
 
     return Theme(
       data: FlixamTvTheme.theme(),
-      child: CallbackShortcuts(
+      child: DefaultTextStyle(
+        style: const TextStyle(
+          color: FlixamTvTheme.textPrimary,
+          decoration: TextDecoration.none,
+        ),
+        child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): _handleBack,
           const SingleActivator(LogicalKeyboardKey.goBack): _handleBack,
@@ -198,6 +203,7 @@ class _TvHomeScreenState extends State<TvHomeScreen> {
                 ),
             ],
           ),
+        ),
         ),
       ),
     );

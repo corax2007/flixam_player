@@ -205,6 +205,8 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController demuxBurstCtrl = TextEditingController();
   final TextEditingController backendCtrl = TextEditingController();
   final TextEditingController deepseekCtrl = TextEditingController();
+  final ValueNotifier<int> _tvRevision = ValueNotifier<int>(0);
+  bool _tvRouteOpen = false;
   List<dynamic> genres = [];
   String? selectedGenre;
   String filterType = '';
@@ -511,6 +513,8 @@ class _HomePageState extends State<HomePage> {
         loading = false;
       });
       unawaited(_loadRecommendationsIntoHome());
+      _tvRevision.value++;
+      _openTvRouteIfNeeded();
       final heroTitle = heroItem is Map
           ? heroItem['title']?.toString() ?? ''
           : ((data['hero'] as Map?)?['title']?.toString() ?? '');
@@ -562,6 +566,7 @@ class _HomePageState extends State<HomePage> {
     _filterDebounce?.cancel();
     _volumeSub?.cancel();
     _listener.dispose();
+    _tvRevision.dispose();
     player.dispose();
     super.dispose();
   }
@@ -5581,9 +5586,7 @@ class _HomePageState extends State<HomePage> {
     await _search(applyFilters: false);
   }
 
-  static const bool _tvLeanbackEnabled =
-      bool.fromEnvironment('TV_LEANBACK', defaultValue: false);
-  bool get _useTv => Platform.isAndroid && _tvLeanbackEnabled;
+  bool get _useTv => Platform.isAndroid;
 
   String _tvPageTitle() {
     if (showFavorites) return 'Watchlist';
@@ -5640,6 +5643,27 @@ class _HomePageState extends State<HomePage> {
       onSearch: _tvSearch,
       child: child,
     );
+  }
+
+  void _openTvRouteIfNeeded() {
+    if (!_useTv || _tvRouteOpen || !mounted) return;
+    _tvRouteOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => ValueListenableBuilder<int>(
+            valueListenable: _tvRevision,
+            builder: (_, __, ___) => _buildTvHome(),
+          ),
+        ),
+      )
+          .whenComplete(() {
+        _tvRouteOpen = false;
+      });
+    });
   }
 
   Widget _buildTvHome() {
@@ -5725,10 +5749,12 @@ class _HomePageState extends State<HomePage> {
         onToggleFavorite: (item) async {
           await prefs.toggleFavorite(item.raw);
           if (mounted) setState(() {});
+          _tvRevision.value++;
         },
         onToggleSeen: (item) async {
           await prefs.toggleSeen(item.raw);
           if (mounted) setState(() {});
+          _tvRevision.value++;
         },
         onTrailer: (item) async {
           final d = await api.details(
@@ -5759,6 +5785,7 @@ class _HomePageState extends State<HomePage> {
             tvProviderItems = items;
             tvProviderLoading = false;
           });
+          _tvRevision.value++;
         },
         onSearch: _tvSearch,
         onNavigate: _tvNavigate,

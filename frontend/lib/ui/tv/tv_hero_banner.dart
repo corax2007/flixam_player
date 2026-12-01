@@ -37,6 +37,13 @@ class FlixamHeroBanner extends StatelessWidget {
         children: [
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 320),
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            ),
             child: backdrop.isNotEmpty
                 ? Image.network(
                     backdrop,
