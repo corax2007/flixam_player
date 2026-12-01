@@ -546,6 +546,14 @@ ADDON_CATALOG_SITES = [
     "streamcloud",
 ]
 
+# Kodi-Addon-ID -> Backend-Addon-Pfad (Addon-Knoten). "vavoo" zeigt auf das
+# eigenstaendige VAVOO.TO-Addon (Live/Filme/Serien-Bereich).
+ADDON_ID_MAP = {
+    "xstream": "plugin.video.xstream",
+    "xship": "plugin.video.xship",
+    "vavoo": "plugin.video.vavoo",
+}
+
 
 
 @app.get("/tmdb/resolve-title")
@@ -940,7 +948,7 @@ def addon_catalog(site: str = Query(""), type: str = Query("movie"),
 
 @app.get("/addon/browse")
 def addon_browse(addon: str = Query("xstream"), url: str = Query(None), query: str = Query(None)):
-    addon_id = "plugin.video.xstream" if addon == "xstream" else "plugin.video.xship"
+    addon_id = ADDON_ID_MAP.get(addon, "plugin.video.xstream")
     plugin_url = f"plugin://{addon_id}/"
     if url:
         third = url
@@ -960,7 +968,7 @@ def addon_browse(addon: str = Query("xstream"), url: str = Query(None), query: s
 def addon_search(addon: str = Query("xstream"), q: str = Query(""),
                  year: str = Query(None), genre: str = Query(None),
                  type: str = Query(None)):
-    addon_id = "plugin.video.xstream" if addon == "xstream" else "plugin.video.xship"
+    addon_id = ADDON_ID_MAP.get(addon, "plugin.video.xstream")
     plugin_url = f"plugin://{addon_id}/"
     if addon == "xstream":
         third = f"{plugin_url}?site=globalSearch&searchterm={quote(q)}"
@@ -1716,7 +1724,7 @@ def addon_episodes(addon: str = Query("xstream"), url: str = Query("")):
 
     'url' ist die showSeasons-URL des Serieneintrags.
     """
-    addon_id = "plugin.video.xstream" if addon == "xstream" else "plugin.video.xship"
+    addon_id = ADDON_ID_MAP.get(addon, "plugin.video.xstream")
     if not url:
         return {"items": []}
     seasons = run_addon(addon_id, url)
