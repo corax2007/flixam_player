@@ -207,6 +207,7 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController deepseekCtrl = TextEditingController();
   final ValueNotifier<int> _tvRevision = ValueNotifier<int>(0);
   bool _tvRouteOpen = false;
+  bool _reopenTvAfterPlayer = false;
   List<dynamic> genres = [];
   String? selectedGenre;
   String filterType = '';
@@ -571,6 +572,18 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  void _closePlayer() {
+    player.stop();
+    _setWindowTitle('flixam_player');
+    setState(() => showPlayer = false);
+    if (_reopenTvAfterPlayer) {
+      _reopenTvAfterPlayer = false;
+      Future.delayed(const Duration(milliseconds: 250), () {
+        if (mounted) _openTvRouteIfNeeded();
+      });
+    }
+  }
+
   Future<void> _refreshVpn() async {
     final s = await api.vpnStatus();
     setState(() {
@@ -841,6 +854,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _play(String url, String title, {bool resume = false}) async {
+    // Der Player liegt in der HomePage; die TV-Route muss davor weichen.
+    if (_tvRouteOpen) {
+      _reopenTvAfterPlayer = true;
+      Navigator.of(context).maybePop();
+      await Future.delayed(const Duration(milliseconds: 250));
+    }
     playerFromLive = false;
     _episodeQueue.clear();
     _episodeIndex = 0;
@@ -6983,7 +7002,12 @@ class _HomePageState extends State<HomePage> {
             ),
           if (showPlayer)
             Positioned.fill(
-              child: Container(
+              child: PopScope(
+                canPop: false,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) _closePlayer();
+                },
+                child: Container(
                 color: Colors.black,
                 child: Stack(
                   children: [
@@ -6992,8 +7016,7 @@ class _HomePageState extends State<HomePage> {
                       child: CallbackShortcuts(
                         bindings: {
                           SingleActivator(LogicalKeyboardKey.escape): () {
-                            player.stop();
-                            setState(() => showPlayer = false);
+                            _closePlayer();
                           },
                           if (playerFromLive)
                             SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
@@ -7021,18 +7044,14 @@ class _HomePageState extends State<HomePage> {
                                   tooltip: 'Zurück',
                                   icon: const Icon(Icons.arrow_back, size: 28),
                                   onPressed: () {
-                                    player.stop();
-                                    _setWindowTitle('flixam_player');
-                                    setState(() => showPlayer = false);
+                                    _closePlayer();
                                   },
                                 ),
                                 IconButton(
                                   tooltip: 'Schließen',
                                   icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 26),
                                   onPressed: () {
-                                    player.stop();
-                                    _setWindowTitle('flixam_player');
-                                    setState(() => showPlayer = false);
+                                    _closePlayer();
                                   },
                                 ),
                                 Expanded(
@@ -7188,6 +7207,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
         ],
