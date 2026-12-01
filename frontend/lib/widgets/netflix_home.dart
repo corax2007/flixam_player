@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'home_variants.dart';
 import 'tv_focusable.dart';
 
-const _nfRed = Color(0xFFE50914);
-const _nfBg = Color(0xFF0B0B0B);
-const _nfText = Color(0xFFF5F5F1);
-const _nfMuted = Color(0xFF9B9B9B);
+// ── Design-Tokens (Netflix-inspiriertes Flixam-Redesign) ─────────────
+const _nfRed = Color(0xFFE50914); // FLIXAM-Rot (Akzent)
+const _nfBg = Color(0xFF0B0B0B); // Hintergrund
+const _nfSurface = Color(0xFF171717); // Surface
+const _nfElevated = Color(0xFF222222); // Elevated Surface
+const _nfText = Color(0xFFFFFFFF); // Text primär
+const _nfMuted = Color(0xFFB3B3B3); // Text sekundär
 const _nfGray = Color(0xFF6D6D6E);
 
-/// Home-Variante „Netflix“: schwarze Bühne mit roten Akzenten, großer
-/// Titel-Hero links, überlappendem Poster-Karussell und Reihen darunter.
+/// Home-Variante „Netflix“: filminspirierte Startseite mit großer
+/// Hero-Bühne, klassischen Poster-Reihen und roten Akzenten.
 /// Verwendet ausschließlich Daten und Aktionen der bestehenden Startseite.
 class NetflixHomeView extends StatefulWidget {
   final HomeVm vm;
@@ -21,8 +24,8 @@ class NetflixHomeView extends StatefulWidget {
 
 class _NetflixHomeViewState extends State<NetflixHomeView> {
   int _hero = 0;
-  int _fan = 0;
   String _filter = ''; // '', 'movie', 'tv'
+  bool _navSolid = false;
 
   static const _navEntries = <Map<String, String>>[
     {'label': 'Startseite', 'view': 'home'},
@@ -32,6 +35,26 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     {'label': 'Meine Liste', 'view': 'favorites'},
     {'label': 'Live TV', 'view': 'live'},
     {'label': 'Einstellungen', 'view': 'settings'},
+  ];
+
+  /// Anzeige-Alias für Backend-Abschnittstitel (nur Darstellung).
+  static const _sectionAlias = <String, String>{
+    'Fortsetzen': 'Weiterschauen',
+    'Beliebt diese Woche': 'Beliebt auf Flixam',
+    'Top bewertet': 'Top Filme',
+  };
+
+  /// Empfohlene Reihenfolge der Abschnitte (nur Darstellungsreihenfolge).
+  static const _sectionOrder = <String>[
+    'Beliebt diese Woche',
+    'Neu im Kino',
+    'Neue Serien',
+    'Top bewertet',
+    'Kommt bald',
+    'Action',
+    'Komödie',
+    'Drama',
+    'Horror',
   ];
 
   List<Map<String, dynamic>> _heroes() {
@@ -68,47 +91,59 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     return item['media_type']?.toString() == _filter;
   }
 
-  List<Map<String, dynamic>> _allItems() {
-    final out = <Map<String, dynamic>>[];
-    final seen = <String>{};
-    for (final section in ((widget.vm.data?['sections'] as List?) ?? [])) {
-      if (section is! Map) continue;
-      for (final raw in ((section['items'] as List?) ?? [])) {
-        if (raw is! Map) continue;
-        final item = raw.cast<String, dynamic>();
-        final title = item['title']?.toString() ?? '';
-        if (title.isEmpty || seen.contains(title)) continue;
-        if (!_matchFilter(item)) continue;
-        seen.add(title);
-        out.add(item);
-      }
-    }
-    return out;
-  }
-
-  /// Reihen der Startseite: Fortsetzen, Meine Liste und die Abschnitte.
+  /// Reihen der Startseite in empfohlener Hierarchie.
+  /// Doppelte Titel über Reihen hinweg werden vermieden.
   List<Map<String, dynamic>> _rows() {
     final vm = widget.vm;
     final rows = <Map<String, dynamic>>[];
+    final used = <String>{};
+
+    void addRow(String title, List<Map<String, dynamic>> items, String kind) {
+      final kept = <Map<String, dynamic>>[];
+      for (final item in items) {
+        final t = item['title']?.toString() ?? '';
+        if (t.isEmpty || used.contains(t)) continue;
+        if (!_matchFilter(item)) continue;
+        used.add(t);
+        kept.add(item);
+      }
+      if (kept.isEmpty) return;
+      rows.add({
+        'title': _sectionAlias[title] ?? title,
+        'items': kept,
+        'kind': kind,
+      });
+    }
+
     if (_filter.isEmpty && vm.resume.isNotEmpty) {
-      rows.add({'title': 'Fortsetzen', 'items': vm.resume, 'kind': 'resume'});
+      addRow('Fortsetzen', vm.resume, 'resume');
     }
     if (_filter.isEmpty && vm.favorites.isNotEmpty) {
-      rows.add({'title': 'Meine Liste', 'items': vm.favorites, 'kind': 'list'});
+      addRow('Meine Liste', vm.favorites, 'list');
     }
-    for (final section in ((vm.data?['sections'] as List?) ?? [])) {
-      if (section is! Map) continue;
+
+    // Abschnitte in empfohlener Reihenfolge, remainder danach.
+    final sections = <Map<String, dynamic>>[];
+    for (final raw in ((vm.data?['sections'] as List?) ?? [])) {
+      if (raw is! Map) continue;
+      sections.add(raw.cast<String, dynamic>());
+    }
+    int orderOf(Map<String, dynamic> s) {
+      final i = _sectionOrder.indexOf(s['title']?.toString() ?? '');
+      return i < 0 ? _sectionOrder.length : i;
+    }
+
+    sections.sort((a, b) => orderOf(a).compareTo(orderOf(b)));
+    for (final section in sections) {
       final title = section['title']?.toString() ?? '';
       final items = ((section['items'] as List?) ?? [])
           .whereType<Map>()
           .map((raw) => raw.cast<String, dynamic>())
-          .where((it) =>
-              (it['title']?.toString() ?? '').isNotEmpty && _matchFilter(it))
           .toList();
       if (title.isEmpty || items.isEmpty) continue;
-      rows.add({'title': title, 'items': items, 'kind': 'section'});
+      addRow(title, items, 'section');
     }
-    return rows.take(8).toList();
+    return rows.take(9).toList();
   }
 
   void _selectHero(int index) {
@@ -145,9 +180,9 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF181818),
-        title: const Text('Suche',
-            style: TextStyle(color: _nfText, fontSize: 16)),
+        backgroundColor: _nfSurface,
+        title:
+            const Text('Suche', style: TextStyle(color: _nfText, fontSize: 16)),
         content: TextField(
           controller: ctrl,
           autofocus: true,
@@ -165,10 +200,39 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Abbrechen',
-                style: TextStyle(color: _nfMuted)),
+            child: const Text('Abbrechen', style: TextStyle(color: _nfMuted)),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openMobileMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _nfSurface,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final entry in _navEntries)
+              ListTile(
+                title: Text(
+                  entry['label']!,
+                  style: TextStyle(
+                    color: _navActive(entry) ? _nfRed : _nfText,
+                    fontWeight: _navActive(entry)
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _navTap(entry['view']!);
+                },
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -187,35 +251,55 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     final heroes = _heroes();
     if (_hero >= heroes.length) _hero = 0;
     final hero = heroes[_hero];
-    final wide = MediaQuery.sizeOf(context).width >= 1100;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= 1100;
+    final medium = size.width >= 760;
+    // Volle Navigationsleiste erst ab ~1480 px, sonst horizontal scrollbar,
+    // damit keine RenderFlex-Überläufe entstehen.
+    final navFull = size.width >= 1480;
     final rows = _rows();
 
     return Container(
       color: _nfBg,
       child: SafeArea(
-        child: Column(
+        child: Stack(
           children: [
-            _topBar(wide),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _heroStage(hero, wide),
-                    const SizedBox(height: 6),
-                    _fanRow(),
-                    const SizedBox(height: 10),
-                    for (final row in rows)
-                      _posterRow(
-                        row['title'] as String,
-                        (row['items'] as List).cast<Map<String, dynamic>>(),
-                        row['kind'] as String? ?? 'section',
-                      ),
-                  ],
+            // Scroll-Inhalt: Hero beginnt hinter der Navigation.
+            Positioned.fill(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  if (n.depth != 0) return false;
+                  final solid = n.metrics.pixels > 30;
+                  if (solid != _navSolid) setState(() => _navSolid = solid);
+                  return false;
+                },
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(bottom: 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _heroStage(hero, size, wide, medium),
+                      const SizedBox(height: 18),
+                      for (final row in rows)
+                        _PosterRow(
+                          key: ValueKey(row['title']),
+                          title: row['title'] as String,
+                          items:
+                              (row['items'] as List).cast<Map<String, dynamic>>(),
+                          kind: row['kind'] as String? ?? 'section',
+                          vm: vm,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            // Navigation über dem Hero: transparent, beim Scrollen dunkel.
+            Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: _topBar(wide, medium, navFull)),
           ],
         ),
       ),
@@ -224,55 +308,78 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
 
   // ───────────────────────────── Kopfzeile
 
-  Widget _topBar(bool wide) {
+  Widget _topBar(bool wide, bool medium, bool navFull) {
     return Container(
-      height: 62,
-      padding: EdgeInsets.symmetric(horizontal: wide ? 44 : 18),
-      color: Colors.black,
+      height: 64,
+      padding: EdgeInsets.symmetric(horizontal: wide ? 48 : 20),
+      decoration: BoxDecoration(
+        color: _navSolid ? _nfBg : null,
+        gradient: _navSolid
+            ? null
+            : const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xB3000000), Color(0x00000000)],
+                stops: [0.0, 1.0],
+              ),
+        border: _navSolid
+            ? const Border(bottom: BorderSide(color: Color(0x22FFFFFF)))
+            : null,
+      ),
       child: Row(
         children: [
           const Text(
             'FLIXAM',
             style: TextStyle(
               color: _nfRed,
-              fontSize: 24,
+              fontSize: 25,
               fontWeight: FontWeight.w900,
               letterSpacing: 2.5,
             ),
           ),
-          const SizedBox(width: 34),
-          if (wide)
+          const SizedBox(width: 36),
+          if (navFull)
             for (final entry in _navEntries) _navItem(entry)
+          else if (medium)
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final entry in _navEntries) _navItem(entry),
+                  ],
+                ),
+              ),
+            )
           else
             IconButton(
               tooltip: 'Menü',
-              onPressed: () => widget.vm.onNavigate('home'),
+              onPressed: _openMobileMenu,
               icon: const Icon(Icons.menu, color: _nfText),
             ),
           const Spacer(),
           IconButton(
             tooltip: 'Suche',
             onPressed: _openSearch,
-            icon: const Icon(Icons.search, color: _nfText, size: 22),
+            icon: const Icon(Icons.search, color: _nfText, size: 23),
           ),
           IconButton(
             tooltip: 'Live TV',
             onPressed: () => widget.vm.onNavigate('live'),
-            icon: const Icon(Icons.notifications_none,
-                color: _nfText, size: 22),
+            icon: const Icon(Icons.notifications_none, color: _nfText, size: 23),
           ),
           const SizedBox(width: 8),
           TvFocusable(
             onTap: () => widget.vm.onSettings(),
             builder: (focused) => Container(
-              width: 32,
-              height: 32,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: _nfRed,
-                border: focused ? Border.all(color: Colors.white) : null,
+                border: focused ? Border.all(color: Colors.white, width: 2) : null,
               ),
-              child: const Icon(Icons.person, color: Colors.white, size: 18),
+              child: const Icon(Icons.person, color: Colors.white, size: 19),
             ),
           ),
         ],
@@ -283,7 +390,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
   Widget _navItem(Map<String, String> entry) {
     final active = _navActive(entry);
     return Padding(
-      padding: const EdgeInsets.only(right: 22),
+      padding: const EdgeInsets.only(right: 24),
       child: TvFocusable(
         onTap: () => _navTap(entry['view']!),
         builder: (focused) => Column(
@@ -294,14 +401,15 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
               entry['label']!,
               style: TextStyle(
                 color: active || focused ? _nfText : _nfMuted,
-                fontSize: 13.5,
+                fontSize: 15,
                 fontWeight: active || focused ? FontWeight.w700 : FontWeight.w400,
               ),
             ),
             const SizedBox(height: 5),
-            Container(
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
               height: 3,
-              width: active ? 26 : (focused ? 26 : 0),
+              width: active || focused ? 26 : 0,
               decoration: BoxDecoration(
                 color: _nfRed,
                 borderRadius: BorderRadius.circular(2),
@@ -315,7 +423,19 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
 
   // ───────────────────────────── Hero
 
-  Widget _heroStage(Map<String, dynamic> hero, bool wide) {
+  /// Kleine Statuszeile – aus den vorhandenen Daten abgeleitet.
+  String _statusLine(Map<String, dynamic> hero, int index) {
+    final year = int.tryParse(hero['year']?.toString() ?? '') ?? 0;
+    final ratingRaw = hero['rating'];
+    final rating = ratingRaw is num ? ratingRaw.toDouble() : 0.0;
+    if (year >= DateTime.now().year) return 'NEU';
+    if (index == 0) return 'TRENDING';
+    if (rating >= 8) return 'TOP-BEWERTET';
+    return 'EMPFEHLUNG';
+  }
+
+  Widget _heroStage(
+      Map<String, dynamic> hero, Size size, bool wide, bool medium) {
     final vm = widget.vm;
     final title = hero['title']?.toString() ?? 'Flixam';
     final backdrop = hero['backdrop_url']?.toString() ?? '';
@@ -325,10 +445,12 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
         : null;
     final resumeSecs = vm.positionFor(title);
     final listed = vm.isFavorite(hero);
+    // Hero-Bühne: 65–75 % des sichtbaren Viewports.
+    final heroH = (size.height * 0.70).clamp(360.0, 780.0);
 
     return SizedBox(
       width: double.infinity,
-      height: wide ? 460 : 360,
+      height: heroH,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -337,130 +459,158 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
               backdrop,
               fit: BoxFit.cover,
               alignment: Alignment.centerRight,
+              cacheWidth: 1600,
               errorBuilder: (_, _, _) => Container(color: _nfBg),
             )
           else
             Container(color: _nfBg),
-          // Weicher Übergang von der Bildhälfte in die schwarze Bühne.
+          // Verlauf: links dunkel für Text, Mitte natürlich,
+          // rechts möglichst viel Originalbild.
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
                 colors: [
-                  _nfBg,
-                  _nfBg,
+                  Color(0xE60B0B0B),
                   Color(0xB30B0B0B),
+                  Color(0x590B0B0B),
                   Color(0x000B0B0B),
                 ],
-                stops: [0.0, 0.34, 0.6, 0.98],
+                stops: [0.0, 0.32, 0.6, 0.88],
               ),
             ),
           ),
+          // Sanfter Übergang nach unten in den Seitenhintergrund.
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [Color(0x000B0B0B), Color(0x000B0B0B), _nfBg],
-                stops: [0.55, 0.78, 1.0],
+                stops: [0.6, 0.84, 1.0],
               ),
             ),
           ),
           Positioned(
-            left: wide ? 46 : 20,
-            top: wide ? 46 : 28,
+            left: wide ? 48 : 20,
+            top: 88,
             right: 24,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
+              constraints: const BoxConstraints(maxWidth: 620),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Statuszeile
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _nfRed,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Text(
+                      _statusLine(hero, _hero),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
                   Text(
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: _nfText,
-                      fontSize: wide ? 44 : 30,
+                      fontSize: wide ? 52 : (medium ? 42 : 32),
                       fontWeight: FontWeight.w900,
-                      letterSpacing: -0.6,
-                      height: 1.05,
+                      letterSpacing: -1,
+                      height: 1.02,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   _metaRow(hero),
                   if (overview.isNotEmpty) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     Text(
                       overview,
-                      maxLines: wide ? 4 : 3,
+                      maxLines: wide ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFFD9D9D9),
-                        fontSize: 13.5,
+                        fontSize: 15,
                         height: 1.45,
                       ),
                     ),
                   ],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+                    spacing: 12,
+                    runSpacing: 12,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
+                      // Primärbutton
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _nfRed,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 26, vertical: 15),
+                              horizontal: 30, vertical: 16),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4)),
-                          elevation: 2,
+                              borderRadius: BorderRadius.circular(6)),
+                          elevation: 0,
                         ),
-                        onPressed: () => vm.onHeroPlay(
-                            hero, src?['url'], src?['label']),
-                        icon: const Icon(Icons.play_arrow, size: 22),
+                        onPressed: () =>
+                            vm.onHeroPlay(hero, src?['url'], src?['label']),
+                        icon: const Icon(Icons.play_arrow, size: 24),
                         label: Text(
                           resumeSecs > 30 ? 'Fortsetzen' : 'Abspielen',
                           style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w700),
+                              fontSize: 16, fontWeight: FontWeight.w700),
                         ),
                       ),
+                      // Sekundärbutton: dezenter Glas-Look
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _nfGray,
+                          backgroundColor: const Color(0x33FFFFFF),
                           foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white30),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 22, vertical: 15),
+                              horizontal: 24, vertical: 16),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4)),
+                              borderRadius: BorderRadius.circular(6)),
+                          elevation: 0,
                         ),
                         onPressed: () => vm.toggleFavorite(hero),
                         icon: Icon(
                           listed ? Icons.check : Icons.add,
-                          size: 20,
+                          size: 21,
                         ),
                         label: const Text(
                           'Meine Liste',
                           style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600),
+                              fontSize: 16, fontWeight: FontWeight.w600),
                         ),
                       ),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
+                      // Dritter Button: kompakt, sekundär
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
                           foregroundColor: _nfText,
-                          side: const BorderSide(color: Colors.white38),
+                          backgroundColor: const Color(0x1AFFFFFF),
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 22, vertical: 15),
+                              horizontal: 18, vertical: 15),
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(4)),
+                              borderRadius: BorderRadius.circular(6)),
                         ),
                         onPressed: () => vm.onOpenDetail(hero),
-                        child: const Text(
-                          'Infos',
+                        icon: const Icon(Icons.info_outline, size: 19),
+                        label: const Text(
+                          'Details',
                           style: TextStyle(
                               fontSize: 15, fontWeight: FontWeight.w600),
                         ),
@@ -472,8 +622,8 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
             ),
           ),
           Positioned(
-            right: wide ? 46 : 20,
-            bottom: 44,
+            right: wide ? 48 : 20,
+            bottom: 48,
             child: Row(
               children: [
                 _heroArrow(Icons.arrow_back_ios_new,
@@ -490,8 +640,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
               right: 0,
               bottom: 0,
               child: SizedBox(
-                  height: 2,
-                  child: LinearProgressIndicator(color: _nfRed)),
+                  height: 2, child: LinearProgressIndicator(color: _nfRed)),
             ),
         ],
       ),
@@ -508,47 +657,72 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
         .toList();
     final ratingRaw = hero['rating'];
     final rating = ratingRaw is num ? ratingRaw.toDouble() : 0.0;
-    final stars = rating <= 0 ? 0 : (rating / 2).round().clamp(0, 5);
     final runtime = hero['runtime'];
     String runtimeText = '';
     if (runtime is num && runtime > 0) {
       final m = runtime.toInt();
       runtimeText = m >= 60 ? '${m ~/ 60}h ${m % 60}m' : '${m}m';
     }
+    final quality = hero['quality']?.toString() ?? '';
+    final myRating = vm.ratingFor(hero['title']?.toString() ?? '');
+
+    final parts = <Widget>[];
+    void add(Widget w) {
+      if (parts.isNotEmpty) {
+        parts.add(const Text('•',
+            style: TextStyle(color: _nfGray, fontSize: 13)));
+      }
+      parts.add(w);
+    }
+
+    if (rating > 0) {
+      add(Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.star, color: _nfRed, size: 16),
+          const SizedBox(width: 4),
+          Text(rating.toStringAsFixed(1),
+              style: const TextStyle(
+                  color: _nfText,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700)),
+        ],
+      ));
+    }
+    if (year.isNotEmpty) {
+      add(Text(year,
+          style: const TextStyle(
+              color: _nfText, fontSize: 14, fontWeight: FontWeight.w600)));
+    }
+    if (genres.isNotEmpty) {
+      add(Text(genres.join(', '),
+          style: const TextStyle(color: _nfMuted, fontSize: 14)));
+    }
+    if (runtimeText.isNotEmpty) {
+      add(Text(runtimeText,
+          style: const TextStyle(color: _nfMuted, fontSize: 14)));
+    }
+    if (quality.isNotEmpty) {
+      add(Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          border: Border.all(color: _nfGray),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Text(quality,
+            style: const TextStyle(color: _nfMuted, fontSize: 11.5)),
+      ));
+    }
+    if (myRating > 0) {
+      add(Text('★ $myRating/5',
+          style: const TextStyle(color: _nfRed, fontSize: 14)));
+    }
 
     return Wrap(
-      spacing: 8,
-      runSpacing: 6,
+      spacing: 10,
+      runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (stars > 0)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-            for (var i = 0; i < 5; i++)
-              Icon(
-                i < stars ? Icons.star : Icons.star_border,
-                color: _nfRed,
-                size: 16,
-              ),
-          ],
-        ),
-        if (year.isNotEmpty)
-          Text(year,
-              style: const TextStyle(
-                  color: _nfText, fontSize: 13, fontWeight: FontWeight.w600)),
-        if (genres.isNotEmpty)
-          Text(genres.join(', '),
-              style: const TextStyle(color: _nfMuted, fontSize: 13)),
-        if (runtimeText.isNotEmpty)
-          Text(runtimeText,
-              style: const TextStyle(color: _nfMuted, fontSize: 13)),
-        if (vm.ratingFor(hero['title']?.toString() ?? '') > 0)
-          Text(
-            '★ ${vm.ratingFor(hero['title']?.toString() ?? '')}/5',
-            style: const TextStyle(color: _nfRed, fontSize: 13),
-          ),
-      ],
+      children: parts,
     );
   }
 
@@ -556,13 +730,11 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     return TvFocusable(
       onTap: onTap,
       builder: (focused) => Container(
-        width: 42,
-        height: 42,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: primary
-              ? _nfRed
-              : Colors.black.withValues(alpha: 0.65),
+          color: primary ? _nfRed : Colors.black.withValues(alpha: 0.6),
           border: Border.all(
               color: focused ? Colors.white : Colors.transparent, width: 2),
         ),
@@ -570,300 +742,282 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
           padding: EdgeInsets.zero,
           onPressed: onTap,
           icon: Icon(icon,
-              size: 16,
-              color: primary ? Colors.white : Colors.white70),
+              size: 17, color: primary ? Colors.white : Colors.white70),
         ),
       ),
     );
   }
 
-  // ───────────────────────────── Poster-Karussell (überlappend)
+  // ───────────────────────────── Poster-Reihen (klassisch, flach)
+}
 
-  List<Map<String, dynamic>> _fanItems() {
-    final items = _allItems()
-        .where((it) => (it['poster_url']?.toString() ?? '').isNotEmpty)
-        .take(12)
-        .toList();
-    return items;
+/// Klassische Streaming-Reihe: einheitliche 2:3-Poster in einer Reihe,
+/// Hover-Zoom pro Karte (ohne Verschiebung der Zeile), Pfeile beim Hover,
+/// horizontales Scrollen per Mausrad/Trackpad.
+class _PosterRow extends StatefulWidget {
+  final String title;
+  final List<Map<String, dynamic>> items;
+  final String kind;
+  final HomeVm vm;
+
+  const _PosterRow({
+    super.key,
+    required this.title,
+    required this.items,
+    required this.kind,
+    required this.vm,
+  });
+
+  @override
+  State<_PosterRow> createState() => _PosterRowState();
+}
+
+class _PosterRowState extends State<_PosterRow> {
+  final ScrollController _scroll = ScrollController();
+  bool _hover = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
-  Widget _fanRow() {
-    final items = _fanItems();
-    if (items.isEmpty) return const SizedBox.shrink();
-    if (_fan >= items.length) _fan = items.length - 1;
+  void _nudge(double direction) {
+    if (!_scroll.hasClients) return;
+    final target =
+        (_scroll.offset + direction * 480).clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.animateTo(target,
+        duration: const Duration(milliseconds: 260), curve: Curves.easeOut);
+  }
 
-    const cardW = 152.0;
-    const step = 106.0;
-
-    return SizedBox(
-      height: 284,
-      child: LayoutBuilder(
-        builder: (ctx, con) {
-          final mid = con.maxWidth / 2;
-          final offsets = <int>[];
-          for (var o = -3; o <= 3; o++) {
-            final i = _fan + o;
-            if (i >= 0 && i < items.length) offsets.add(o);
-          }
-          // Am Anfang der Reihe links bündig ausrichten, damit keine
-          // leere Fläche in der Mitte stehen bleibt.
-          final oMin = offsets.first;
-          final shift = oMin > -3
-              ? 44.0 - (mid + oMin * step - cardW / 2)
-              : 0.0;
-          return ClipRect(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                for (final o in offsets)
-                  Positioned(
-                    left: mid + o * step - cardW / 2 + shift,
-                    top: 14 + o.abs() * 8.0,
-                    child: _fanCard(items[_fan + o], o),
-                  ),
-                Positioned(
-                  left: con.maxWidth - 116,
-                  bottom: 4,
-                  child: Row(
-                    children: [
-                      _fanArrow(Icons.arrow_back_ios_new,
-                          () => _moveFan(-1), false),
-                      const SizedBox(width: 8),
-                      _fanArrow(Icons.arrow_forward_ios,
-                          () => _moveFan(1), true),
-                    ],
-                  ),
-                ),
-              ],
+  Widget _arrow(IconData icon, double dir, bool primary) {
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 150),
+      opacity: _hover ? 1 : 0.35,
+      child: TvFocusable(
+        onTap: () => _nudge(dir),
+        builder: (focused) => Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _nfElevated,
+            border: Border.all(
+              color: focused ? _nfRed : Colors.white24,
+              width: focused ? 2 : 1,
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _moveFan(int delta) {
-    final items = _fanItems();
-    if (items.isEmpty) return;
-    final next = (_fan + delta).clamp(0, items.length - 1);
-    setState(() => _fan = next);
-  }
-
-  Widget _fanCard(Map<String, dynamic> item, int offset) {
-    final vm = widget.vm;
-    final poster = item['poster_url']?.toString() ?? '';
-    final scale = offset == 0
-        ? 1.2
-        : (offset.abs() == 1 ? 0.95 : (offset.abs() == 2 ? 0.82 : 0.72));
-    final active = offset == 0;
-
-    return Opacity(
-      opacity: offset.abs() >= 3 ? 0.55 : 1.0,
-      child: Transform(
-        alignment: Alignment.center,
-        transform: Matrix4.identity()
-          ..setEntry(3, 2, 0.0014)
-          ..rotateY((offset.clamp(-3, 3) * -0.14).toDouble()),
-        child: Transform.scale(
-          scale: scale,
-          child: TvFocusable(
-            onTap: () {
-              setState(() => _fan = _fan + offset);
-              vm.onOpenDetail(item);
-            },
-            builder: (focused) => Container(
-              width: 152,
-              height: 216,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: active || focused ? _nfRed : Colors.white24,
-                  width: active || focused ? 2 : 1,
-                ),
-                boxShadow: active
-                    ? const [
-                        BoxShadow(
-                            color: Color(0x99000000),
-                            blurRadius: 24,
-                            offset: Offset(0, 10)),
-                      ]
-                    : null,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: poster.isNotEmpty
-                  ? Image.network(poster,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _posterFallback())
-                  : _posterFallback(),
-            ),
+          ),
+          child: IconButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => _nudge(dir),
+            icon: Icon(icon, size: 16, color: primary ? _nfText : _nfMuted),
           ),
         ),
       ),
     );
   }
 
-  Widget _fanArrow(IconData icon, VoidCallback onTap, bool primary) {
-    return TvFocusable(
-      onTap: onTap,
-      builder: (focused) => Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: primary ? _nfRed : Colors.black.withValues(alpha: 0.7),
-          border: Border.all(
-              color: focused ? Colors.white : Colors.white24, width: 2),
-        ),
-        child: IconButton(
-          padding: EdgeInsets.zero,
-          onPressed: onTap,
-          icon: Icon(icon,
-              size: 15, color: primary ? Colors.white : Colors.white70),
-        ),
-      ),
-    );
-  }
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final cardW = width >= 1400
+        ? 150.0
+        : (width >= 1000 ? 136.0 : (width >= 760 ? 126.0 : 112.0));
+    final cardH = cardW * 1.5;
 
-  // ───────────────────────────── Reihen
-
-  Widget _posterRow(
-      String title, List<Map<String, dynamic>> items, String kind) {
-    if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: EdgeInsets.only(
-        top: 14,
-        left: kind == 'section' ? 44 : 44,
-        right: 44,
-      ),
+      padding: const EdgeInsets.only(top: 18, left: 48, right: 48),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(width: 4, height: 17, color: _nfRed),
-              const SizedBox(width: 9),
+              Container(width: 4, height: 19, color: _nfRed),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  title,
+                  widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: _nfText,
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+              _arrow(Icons.arrow_back_ios_new, -1, false),
+              const SizedBox(width: 8),
+              _arrow(Icons.arrow_forward_ios, 1, true),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           SizedBox(
-            height: 214,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (ctx, i) => _posterCard(items[i], kind),
+            height: cardH + 18,
+            child: MouseRegion(
+              onEnter: (_) => setState(() => _hover = true),
+              onExit: (_) => setState(() => _hover = false),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                controller: _scroll,
+                itemCount: widget.items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+                itemBuilder: (ctx, i) => _PosterCard(
+                  item: widget.items[i],
+                  kind: widget.kind,
+                  vm: widget.vm,
+                  width: cardW,
+                  height: cardH,
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _posterCard(Map<String, dynamic> item, String kind) {
+/// Einzelnes Poster: 2:3, abgerundete Ecken, Hover-Zoom mit Schatten,
+/// sichtbarer Fokus-Ring für die Fernbedienung.
+class _PosterCard extends StatefulWidget {
+  final Map<String, dynamic> item;
+  final String kind;
+  final HomeVm vm;
+  final double width;
+  final double height;
+
+  const _PosterCard({
+    required this.item,
+    required this.kind,
+    required this.vm,
+    required this.width,
+    required this.height,
+  });
+
+  @override
+  State<_PosterCard> createState() => _PosterCardState();
+}
+
+class _PosterCardState extends State<_PosterCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
     final vm = widget.vm;
+    final item = widget.item;
     final title = item['title']?.toString() ?? '';
     final poster = item['poster_url']?.toString() ?? '';
     final year = item['year']?.toString() ?? '';
+    final zoomed = _hover;
 
-    return TvFocusable(
-      onTap: () {
-        // In der Fortsetzen-Reihe startet ein Klick direkt an der
-        // gespeicherten Stelle, sonst öffnet er die Detailseite.
-        if (kind == 'resume') {
-          vm.onPlay(item['url']?.toString() ?? '', title, resume: true);
-        } else {
-          vm.onOpenDetail(item);
-        }
-      },
-      onLongPress: () => vm.onDownload(item),
-      builder: (focused) => AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        width: 122,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: focused ? _nfRed : Colors.transparent,
-            width: 2,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: TvFocusable(
+        onTap: () {
+          // In der Weiterschauen-Reihe startet ein Klick direkt an der
+          // gespeicherten Stelle, sonst öffnet er die Detailseite.
+          if (widget.kind == 'resume') {
+            vm.onPlay(item['url']?.toString() ?? '', title, resume: true);
+          } else {
+            vm.onOpenDetail(item);
+          }
+        },
+        onLongPress: () => vm.onDownload(item),
+        builder: (focused) => AnimatedScale(
+          scale: zoomed || focused ? 1.05 : 1.0,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          alignment: Alignment.center,
+          child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          width: widget.width,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: focused ? _nfRed : Colors.transparent,
+              width: 2,
+            ),
+            boxShadow: zoomed || focused
+                ? const [
+                    BoxShadow(
+                        color: Color(0x66000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 8)),
+                  ]
+                : null,
           ),
-          boxShadow: focused
-              ? const [
-                  BoxShadow(
-                      color: Color(0x66E50914),
-                      blurRadius: 16,
-                      offset: Offset(0, 6)),
-                ]
-              : null,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SizedBox(
-          height: 186,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              poster.isNotEmpty
-                  ? Image.network(poster,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => _posterFallback())
-                  : _posterFallback(),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xE6000000)],
-                    stops: [0.5, 1.0],
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            height: widget.height,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                poster.isNotEmpty
+                    ? Image.network(
+                        poster,
+                        fit: BoxFit.cover,
+                        cacheWidth: 400,
+                        errorBuilder: (_, _, _) =>
+                            const _PosterFallbackBox(),
+                      )
+                    : const _PosterFallbackBox(),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xE6000000)],
+                      stops: [0.55, 1.0],
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 7,
-                right: 7,
-                bottom: 7,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _nfText,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (year.isNotEmpty)
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       Text(
-                        year,
-                        style:
-                            const TextStyle(color: _nfMuted, fontSize: 9),
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _nfText,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                  ],
+                      if (year.isNotEmpty)
+                        Text(
+                          year,
+                          style: const TextStyle(
+                              color: _nfMuted, fontSize: 10.5),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+        ),
         ),
       ),
     );
   }
+}
 
-  Widget _posterFallback() {
+class _PosterFallbackBox extends StatelessWidget {
+  const _PosterFallbackBox();
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFF161616),
+      color: _nfSurface,
       alignment: Alignment.center,
       child: const Icon(Icons.movie_outlined, color: Colors.white24),
     );
