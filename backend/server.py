@@ -746,92 +746,160 @@ def vavoo_program_info(title: str = Query("")):
     return out
 
 
+LIVE_BASE = os.environ.get("FLIXAM_LIVE_BASE", "https://geil.to").rstrip("/")
+LIVE_CHANNELS_PATH = "/live/catalog/live/channels.json"
+LIVE_RESOLVE_PATH = "/live/resolve"
+
+
+def _v2_live_channels() -> list:
+    """Live-TV-Senderliste aus dem MediaHubMX v2 Backend (geil.to).
+
+    Das MediaHubMX-Backend hat das Addon-Protokoll (v1, Vavoo-Addon mit
+    Signatur) auf v2 umgestellt; die alten Addon-Aufrufe antworten dort nicht
+    mehr (catalog -> HTTP 500). Die Senderliste wird daher direkt ueber die
+    v2-Katalog-Endpunkte geladen.
+    """
+    try:
+        with _vpn_proxy_context() as proxies:
+            r = requests.get(
+                LIVE_BASE + LIVE_CHANNELS_PATH,
+                params={
+                    "language": "de",
+                    "region": "DE",
+                    "sort": "name",
+                    "filter[group]": "Germany",
+                },
+                proxies=proxies,
+                timeout=60,
+            )
+        if r.status_code != 200:
+            return []
+        data = r.json() or {}
+        items = data.get("items") or []
+        out = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            name = str(it.get("name") or "").strip()
+            url = str(it.get("url") or "").strip()
+            if not name or not url or "refresh_channels" in url:
+                continue
+            name = re.sub(r"\[[^\]]*\]", "", name)
+            name = re.sub(r"\s+\.\w+$", "", name.strip())
+            name = re.sub(r"\s+\(\d+\)$", "", name).strip()
+            if not name:
+                continue
+            out.append({
+                "title": name,
+                "url": url,
+                "epg": it.get("epg") or [],
+                "tags": it.get("tags") or [],
+            })
+        return out
+    except Exception:
+        return []
+
+
+def _v2_live_resolve(url: str) -> dict:
+    """Live-Stream-Adresse eines Senders via v2 Resolve aufloesen."""
+    if not url:
+        return {}
+    try:
+        with _vpn_proxy_context() as proxies:
+            r = requests.get(
+                LIVE_BASE + LIVE_RESOLVE_PATH,
+                params={"url": url},
+                proxies=proxies,
+                timeout=90,
+            )
+        if r.status_code != 200:
+            return {}
+        data = r.json() or {}
+        stream_url = str(data.get("url") or "")
+        if not stream_url:
+            return {}
+        headers = {}
+        if data.get("live") and str(data.get("format") or "") == "hls":
+            headers = {"Referer": LIVE_BASE + "/", "Origin": LIVE_BASE}
+        return {"stream_url": stream_url, "headers": headers, "live": bool(data.get("live"))}
+    except Exception:
+        return {}
+
+
 @app.get("/vavoo/epg")
 def vavoo_epg():
-    """Laufendes Programm für die Vavoo-Sender (Open-EPG / epgshare01)."""
+    """Laufendes Programm fuer Live-TV-Sender (MediaHubMX v2 Katalog)."""
     from datetime import datetime
-    channels = _epg_load()
-    if not channels:
-        return {"programs": {}, "count": 0}
-    vavoo = (vavoo_channels().get("channels") or [])
+    channels = vavoo_channels().get("channels") or []
     now = datetime.now()
     out = {}
-    for ch in vavoo:
+    for ch in channels:
         title = ch.get("title") or ""
-        key = _epg_norm(title)
-        entries = channels.get(key)
-        if not entries:
-            # Teilweise Uebereinstimmung (z. B. "Sky Bundesliga 1 HD (Backup)")
-            if len(key) >= 6:
-                for k, v in channels.items():
-                    if (len(k) >= 6 and (k in key or key in k)):
-                        entries = v
-                        break
+        entries = ch.get("epg") or []
         if not entries:
             continue
         current = None
         idx = -1
         for i, entry in enumerate(entries):
-            start, stop, name, desc, icon = entry
             try:
-                s = datetime.strptime(start[:14], "%Y%m%d%H%M%S")
-                e = datetime.strptime(stop[:14], "%Y%m%d%H%M%S")
+                s = datetime.strptime(str(entry.get("start") or "")[:19], "%Y-%m-%dT%H:%M:%S")
+                e = datetime.strptime(str(entry.get("end") or "")[:19], "%Y-%m-%dT%H:%M:%S")
             except (TypeError, ValueError):
                 continue
             if s <= now < e:
                 current = {
-                    "title": name,
+                    "title": str(entry.get("title") or title),
                     "start": s.strftime("%H:%M"),
                     "end": e.strftime("%H:%M"),
-                    "description": desc[:300],
-                    "icon": icon,
+                    "description": "",
+                    "icon": "",
                     "progress": max(
                         0.0,
-                        min(1.0, (now - s).total_seconds()
-                            / max(1.0, (e - s).total_seconds())),
+                        min(1.0, (now - s).total_seconds() / max(1.0, (e - s).total_seconds())),
                     ),
                 }
                 idx = i
                 break
-        if current:
-            upcoming = []
-            for entry in entries[idx + 1: idx + 4]:
-                st, sp, nm, ds, ic = entry
-                upcoming.append({
-                    "title": nm,
-                    "start": str(st)[8:10] + ":" + str(st)[10:12],
-                    "end": str(sp)[8:10] + ":" + str(sp)[10:12],
-                })
-            current["upcoming"] = upcoming
-            out[title] = current
+        if not current:
+            continue
+        upcoming = []
+        for entry in entries[idx + 1: idx + 4]:
+            upcoming.append({
+                "title": str(entry.get("title") or ""),
+                "start": str(entry.get("start") or "")[11:16],
+                "end": str(entry.get("end") or "")[11:16],
+            })
+        current["upcoming"] = upcoming
+        out[title] = current
     return {"programs": out, "count": len(out)}
 
 
 @app.get("/vavoo/channels")
 def vavoo_channels():
-    """Live-TV-Senderliste aus dem Vavoo-Addon (DE)."""
+    """Live-TV-Senderliste (MediaHubMX v2 Backend, Fallback zum Vavoo-Addon)."""
     cache_key = "vavoo|channels"
     if cache_key in _TMDB_CACHE:
         return {"channels": _TMDB_CACHE[cache_key]}
-    try:
-        items = run_addon(
-            "plugin.video.xstream",
-            "plugin://plugin.video.xstream/?site=vavootv",
-        )
-    except Exception:
-        return {"channels": []}
-    out = []
-    seen = set()
-    for it in items:
-        title = re.sub(r"\[COLOR[^\]]*\]|\[/COLOR\]", "",
-                       str(it.get("title") or "")).strip()
-        url = str(it.get("url") or "")
-        if not title or not url or "refresh_channels" in url:
-            continue
-        if title in seen:
-            continue
-        seen.add(title)
-        out.append({"title": title, "url": url})
+    out = _v2_live_channels()
+    if not out:
+        try:
+            items = run_addon(
+                "plugin.video.xstream",
+                "plugin://plugin.video.xstream/?site=vavootv",
+            )
+        except Exception:
+            items = []
+        seen = set()
+        for it in items or []:
+            title = re.sub(r"\[COLOR[^\]]*\]|\[/COLOR\]", "",
+                           str(it.get("title") or "")).strip()
+            url = str(it.get("url") or "")
+            if not title or not url or "refresh_channels" in url:
+                continue
+            if title in seen:
+                continue
+            seen.add(title)
+            out.append({"title": title, "url": url})
     _TMDB_CACHE[cache_key] = out
     return {"channels": out, "count": len(out)}
 
@@ -2193,6 +2261,13 @@ def resolve(body: dict):
             candidate_sets.append(_resolve_flixam_search_candidates(fallback_url))
     else:
         candidate_sets = [[url]]
+
+    # Live-TV-Streams des MediaHubMX-v2-Backends direkt auflösen
+    # (z. B. https://<host>/live/play/<id> -> HLS via v2 Resolve).
+    if "/live/play/" in url.lower():
+        live = _v2_live_resolve(url)
+        if live.get("stream_url"):
+            return {"stream_url": live["stream_url"], "headers": live.get("headers") or {}}
 
     import resolveurl
     for candidates in candidate_sets:
