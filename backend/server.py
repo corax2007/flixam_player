@@ -794,8 +794,8 @@ def vavoo_channels():
     if not out:
         try:
             items = run_addon(
-                "plugin.video.xstream",
-                "plugin://plugin.video.xstream/?site=vavootv",
+                "plugin.video.vavoo",
+                "plugin://plugin.video.vavoo/?site=vavootv",
             )
         except Exception:
             items = []
