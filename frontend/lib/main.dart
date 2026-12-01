@@ -6441,6 +6441,8 @@ class _HomePageState extends State<HomePage> {
                 active: showDownloads, onTap: _toggleDownloads),
           _aetherNavItem(Icons.live_tv, 'Live TV',
               active: showLiveTv, onTap: _toggleLiveTv),
+          _aetherNavItem(Icons.live_tv, 'VAVOO.TO',
+              active: showLiveTv, onTap: () => _activateView('live')),
           _aetherNavItem(Icons.storage, 'Addon-Bestand',
               active: showAddonCatalog, onTap: _toggleAddonCatalog),
           _aetherNavItem(Icons.new_releases, 'Neu bei Anbietern',
