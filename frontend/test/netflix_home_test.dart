@@ -216,21 +216,24 @@ void main() {
     expect(find.byType(NetflixHomeView), findsOneWidget);
   });
 
-  testWidgets('Klassische Poster-Reihe ohne Überlappung/Pyramide',
+  testWidgets('Flache Poster-Reihen ohne Überlappung/Pyramide',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: NetflixHomeView(vm: _vm())),
     ));
     await tester.pump();
 
-    // Kein Coverflow: es darf keine Transforms mit rotateY/Matrix-Perspektive
-    // in der Ansicht geben (entfernte Pyramiden-/Coverflow-Anordnung).
-    final transforms = tester.widgetList<Transform>(find.byType(Transform));
+    // Das große Karussell in der Mitte darf perspektivisch sein – die
+    // normalen Filmreihen darunter jedoch nicht (kein Coverflow/Pyramide).
+    final rowFinder = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_PosterRow');
+    expect(rowFinder, findsWidgets);
+    final transforms = tester.widgetList<Transform>(
+        find.descendant(of: rowFinder, matching: find.byType(Transform)));
     for (final t in transforms) {
       final m = t.transform;
-      // Perspektivische Einträge (3D) wären 0.0014-artige Werte in Zeile 3.
       expect(m.entry(3, 2), 0.0,
-          reason: 'Keine perspektivischen 3D-Transforms auf der Startseite');
+          reason: 'Keine perspektivischen 3D-Transforms in den Filmreihen');
     }
   });
 

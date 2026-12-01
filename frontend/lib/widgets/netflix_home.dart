@@ -24,6 +24,7 @@ class NetflixHomeView extends StatefulWidget {
 
 class _NetflixHomeViewState extends State<NetflixHomeView> {
   int _hero = 0;
+  int _fan = 0;
   String _filter = ''; // '', 'movie', 'tv'
   bool _navSolid = false;
 
@@ -279,7 +280,10 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _heroStage(hero, size, wide, medium),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 10),
+                      // Großes überlappendes Karussell in der Mitte.
+                      _fanRow(),
+                      const SizedBox(height: 8),
                       for (final row in rows)
                         _PosterRow(
                           key: ValueKey(row['title']),
@@ -743,6 +747,170 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
           onPressed: onTap,
           icon: Icon(icon,
               size: 17, color: primary ? Colors.white : Colors.white70),
+        ),
+      ),
+    );
+  }
+
+  // ───────────────────────────── Großes Karussell in der Mitte
+
+  List<Map<String, dynamic>> _allItems() {
+    final out = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    for (final section in ((widget.vm.data?['sections'] as List?) ?? [])) {
+      if (section is! Map) continue;
+      for (final raw in ((section['items'] as List?) ?? [])) {
+        if (raw is! Map) continue;
+        final item = raw.cast<String, dynamic>();
+        final title = item['title']?.toString() ?? '';
+        if (title.isEmpty || seen.contains(title)) continue;
+        if (!_matchFilter(item)) continue;
+        seen.add(title);
+        out.add(item);
+      }
+    }
+    return out;
+  }
+
+  List<Map<String, dynamic>> _fanItems() {
+    return _allItems()
+        .where((it) => (it['poster_url']?.toString() ?? '').isNotEmpty)
+        .take(12)
+        .toList();
+  }
+
+  Widget _fanRow() {
+    final items = _fanItems();
+    if (items.isEmpty) return const SizedBox.shrink();
+    if (_fan >= items.length) _fan = items.length - 1;
+
+    const cardW = 152.0;
+    const step = 106.0;
+
+    return SizedBox(
+      height: 284,
+      child: LayoutBuilder(
+        builder: (ctx, con) {
+          final mid = con.maxWidth / 2;
+          final offsets = <int>[];
+          for (var o = -3; o <= 3; o++) {
+            final i = _fan + o;
+            if (i >= 0 && i < items.length) offsets.add(o);
+          }
+          // Am Anfang der Reihe links bündig ausrichten, damit keine
+          // leere Fläche in der Mitte stehen bleibt.
+          final oMin = offsets.first;
+          final shift = oMin > -3
+              ? 44.0 - (mid + oMin * step - cardW / 2)
+              : 0.0;
+          return ClipRect(
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final o in offsets)
+                  Positioned(
+                    left: mid + o * step - cardW / 2 + shift,
+                    top: 14 + o.abs() * 8.0,
+                    child: _fanCard(items[_fan + o], o),
+                  ),
+                Positioned(
+                  left: con.maxWidth - 116,
+                  bottom: 4,
+                  child: Row(
+                    children: [
+                      _fanArrow(Icons.arrow_back_ios_new,
+                          () => _moveFan(-1), false),
+                      const SizedBox(width: 8),
+                      _fanArrow(Icons.arrow_forward_ios,
+                          () => _moveFan(1), true),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _moveFan(int delta) {
+    final items = _fanItems();
+    if (items.isEmpty) return;
+    final next = (_fan + delta).clamp(0, items.length - 1);
+    setState(() => _fan = next);
+  }
+
+  Widget _fanCard(Map<String, dynamic> item, int offset) {
+    final vm = widget.vm;
+    final poster = item['poster_url']?.toString() ?? '';
+    final scale = offset == 0
+        ? 1.2
+        : (offset.abs() == 1 ? 0.95 : (offset.abs() == 2 ? 0.82 : 0.72));
+    final active = offset == 0;
+
+    return Opacity(
+      opacity: offset.abs() >= 3 ? 0.55 : 1.0,
+      child: Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0014)
+          ..rotateY((offset.clamp(-3, 3) * -0.14).toDouble()),
+        child: Transform.scale(
+          scale: scale,
+          child: TvFocusable(
+            onTap: () {
+              setState(() => _fan = _fan + offset);
+              vm.onOpenDetail(item);
+            },
+            builder: (focused) => Container(
+              width: 152,
+              height: 216,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: active || focused ? _nfRed : Colors.white24,
+                  width: active || focused ? 2 : 1,
+                ),
+                boxShadow: active
+                    ? const [
+                        BoxShadow(
+                            color: Color(0x99000000),
+                            blurRadius: 24,
+                            offset: Offset(0, 10)),
+                      ]
+                    : null,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: poster.isNotEmpty
+                  ? Image.network(poster,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const _PosterFallbackBox())
+                  : const _PosterFallbackBox(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fanArrow(IconData icon, VoidCallback onTap, bool primary) {
+    return TvFocusable(
+      onTap: onTap,
+      builder: (focused) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: primary ? _nfRed : Colors.black.withValues(alpha: 0.7),
+          border: Border.all(
+              color: focused ? Colors.white : Colors.white24, width: 2),
+        ),
+        child: IconButton(
+          padding: EdgeInsets.zero,
+          onPressed: onTap,
+          icon: Icon(icon,
+              size: 15, color: primary ? Colors.white : Colors.white70),
         ),
       ),
     );
