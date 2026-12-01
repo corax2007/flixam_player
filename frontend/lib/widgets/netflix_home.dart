@@ -592,11 +592,11 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     if (items.isEmpty) return const SizedBox.shrink();
     if (_fan >= items.length) _fan = items.length - 1;
 
-    const cardW = 118.0;
-    const step = 84.0;
+    const cardW = 152.0;
+    const step = 106.0;
 
     return SizedBox(
-      height: 208,
+      height: 284,
       child: LayoutBuilder(
         builder: (ctx, con) {
           final mid = con.maxWidth / 2;
@@ -618,7 +618,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
                 for (final o in offsets)
                   Positioned(
                     left: mid + o * step - cardW / 2 + shift,
-                    top: 16 + o.abs() * 7.0,
+                    top: 14 + o.abs() * 8.0,
                     child: _fanCard(items[_fan + o], o),
                   ),
                 Positioned(
@@ -653,8 +653,8 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     final vm = widget.vm;
     final poster = item['poster_url']?.toString() ?? '';
     final scale = offset == 0
-        ? 1.12
-        : (offset.abs() == 1 ? 0.92 : (offset.abs() == 2 ? 0.8 : 0.7));
+        ? 1.2
+        : (offset.abs() == 1 ? 0.95 : (offset.abs() == 2 ? 0.82 : 0.72));
     final active = offset == 0;
 
     return Opacity(
@@ -672,8 +672,8 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
               vm.onOpenDetail(item);
             },
             builder: (focused) => Container(
-              width: 118,
-              height: 168,
+              width: 152,
+              height: 216,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(6),
                 border: Border.all(
