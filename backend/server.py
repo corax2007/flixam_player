@@ -879,7 +879,8 @@ def vavoo_channels():
     """Live-TV-Senderliste (MediaHubMX v2 Backend, Fallback zum Vavoo-Addon)."""
     cache_key = "vavoo|channels"
     if cache_key in _TMDB_CACHE:
-        return {"channels": _TMDB_CACHE[cache_key]}
+        cached = _TMDB_CACHE[cache_key] or []
+        return {"channels": cached, "count": len(cached)}
     out = _v2_live_channels()
     if not out:
         try:
