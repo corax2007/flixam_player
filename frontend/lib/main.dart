@@ -1703,6 +1703,8 @@ class _HomePageState extends State<HomePage> {
                     [2, 'Glass Premium', 'Transparente Glaskarten mit dezentem Blur'],
                     if (!Platform.isAndroid)
                       [3, 'Kino', 'Poster-Karussell mit Detailpanel'],
+                    if (!Platform.isAndroid)
+                      [4, 'Netflix', 'Rotes Akzent-Design mit großem Titel-Hero'],
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -6951,7 +6953,7 @@ class _HomePageState extends State<HomePage> {
           // wird dort auf das Original-Home zurueckgefuehrt.
           if (!Platform.isAndroid &&
               appSettings.homeDesign >= 1 &&
-              appSettings.homeDesign <= 3 &&
+              appSettings.homeDesign <= 4 &&
               showHome &&
               !showPlayer &&
               selectedProviderId == null)

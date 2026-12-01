@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'tv_focusable.dart';
 import 'kino_home.dart';
+import 'netflix_home.dart';
 
 /// Gemeinsame Datenbasis der Home-Designs. Enthält ausschließlich Daten und
 /// Callbacks der bestehenden Home-Seite - keine eigene API- oder Prefs-Logik.
@@ -92,9 +93,11 @@ const _panel = Color(0x141B2030);
 const _glassPanel = Color(0x99212A3C);
 const _glassBorder = Color(0x66D4AF6E);
 
-/// Wählt die Home-Designvariante. 1 = Minimal, 2 = Glass Premium, 3 = Kino.
+/// Wählt die Home-Designvariante. 1 = Minimal, 2 = Glass Premium,
+/// 3 = Kino, 4 = Netflix.
 Widget buildHomeVariant(HomeVm vm, int variant) {
   if (variant == 3) return KinoHomeView(vm: vm);
+  if (variant == 4) return NetflixHomeView(vm: vm);
   return MinimalHomeView(vm: vm, glass: variant == 2);
 }
 
