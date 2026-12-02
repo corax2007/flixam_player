@@ -882,8 +882,12 @@ def addon_catalog(site: str = Query(""), type: str = Query("movie"),
             if has_entries or site == "vavoo":
                 # VAVOO.TO-Listen enthalten direkt abspielbare Filme/-Serien
                 # (function=get) statt Hoster-/Staffel-Ordnern — die Menu-Adresse
-                # ist die Listen-Adresse.
+                # ist die Listen-Adresse. Die gewuenschte Seitenanzahl (Frontend
+                # "mehr") wird an den Addon-Knoten durchgereicht.
                 start_url = menu_url
+                if site == "vavoo":
+                    joiner = "&" if "?" in start_url else "?"
+                    start_url += "%spages=%d" % (joiner, max(1, min(pages, 30)))
             else:
                 target = next(
                     (i for i in level

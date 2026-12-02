@@ -785,7 +785,7 @@ def _tmdb_search(kind, query, pages=3):
     return out
 
 
-def _vavoo_list_entries(list_id):
+def _vavoo_list_entries(list_id, max_pages=5):
     """Eintraege einer VAVOO.TO-Liste als (Titel, Play-URL, isFolder) Paare.
 
     list_id-Formen:
@@ -853,9 +853,9 @@ def _vavoo_list_entries(list_id):
     from resources.lib.tmdb.api import cTMDB
     tmdb = cTMDB()
     entries_all = []
-    for page in range(1, 6):
+    for page in range(1, max_pages + 1):
         # Mehrere TMDB-Seiten pro Liste abholen (Beliebte/Angesagte: bis zu 100 Eintraege),
-        # damit nicht nur die erste Seite (20 Titel) angezeigt wird.
+        # damit nicht nur die erste Seite (20 Titel) angezeigt wird. "mehr" erhoeht max_pages.
         page_items = tmdb._tmdbList(action, 'results', page=page) or []
         page_items = page_items if isinstance(page_items, list) else []
         if not page_items:
@@ -878,10 +878,10 @@ def _vavoo_list_entries(list_id):
     return entries
 
 
-def _vavoo_add_entries(list_id, content_type):
+def _vavoo_add_entries(list_id, content_type, max_pages=5):
     """Eine VAVOO.TO-Liste in Kodi-Ordnereintraege uebersetzen."""
     xbmcplugin.setContent(_handle(), content_type)
-    entries = _vavoo_list_entries(list_id)
+    entries = _vavoo_list_entries(list_id, max_pages=max_pages)
     if not entries:
         _error_dialog(_L(30851), _L(30852) % list_id)
         xbmcplugin.endOfDirectory(_handle(), succeeded=False)
@@ -909,7 +909,13 @@ def show_list(params):
     """Filme-/Serien-Liste einer VAVOO.TO-Kategorie (Beliebte/Angesagte/Genres/Suche)."""
     list_id = str(params.getValue('id') or 'movie.popular')
     kind = 'movie' if list_id.startswith('movie') else 'series'
-    return _vavoo_add_entries(list_id, "movies" if kind == 'movie' else "tvshows")
+    try:
+        # "mehr" im Frontend erhoeht pages um 10 -> 5 TMDB-Seiten mehr.
+        max_pages = min(max(1, int(params.getValue('pages') or 10) // 2), 30)
+    except (TypeError, ValueError):
+        max_pages = 5
+    return _vavoo_add_entries(list_id, "movies" if kind == 'movie' else "tvshows",
+                              max_pages=max_pages)
 
 
 def show_genres(params):
