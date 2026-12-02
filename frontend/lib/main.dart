@@ -908,6 +908,8 @@ class _HomePageState extends State<HomePage> {
                 if (mounted) setState(() {});
               },
             ),
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
           ),
         );
       }
