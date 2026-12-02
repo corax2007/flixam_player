@@ -756,8 +756,9 @@ class _HomePageState extends State<HomePage> {
     return [];
   }
 
-  Future<void> _browseInto(String url, String title) async {
+  Future<void> _browseInto(String url, String title, {String? browseAddon}) async {
     final isSeries = url.contains('function=showSeasons');
+    final srcAddon = browseAddon ?? addon;
     _navStack.add({
       'results': results,
       'title': currentTitle,
@@ -782,8 +783,8 @@ class _HomePageState extends State<HomePage> {
       final items = url.startsWith('flixam://browse/')
           ? await _specialBrowseItems(url)
           : isSeries
-              ? await api.allEpisodes(addon, url)
-              : await api.browse(addon, url: url);
+              ? await api.allEpisodes(srcAddon, url)
+              : await api.browse(srcAddon, url: url);
       if (!mounted) return;
       rawResults = items;
       setState(() {
@@ -796,7 +797,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       if (isSeries) {
         try {
-          final items = await api.browse(addon, url: url);
+          final items = await api.browse(srcAddon, url: url);
           if (!mounted) return;
           rawResults = items;
           setState(() {
@@ -6448,9 +6449,25 @@ class _HomePageState extends State<HomePage> {
           _aetherNavItem(Icons.live_tv, 'VAVOO.TO',
               active: showVavoo, onTap: () async {
                 setState(() => showVavoo = true);
-                if (!showLiveTv) {
-                  _activateView('live');
-                }
+                // VAVOO.TO fuehrt wie das Kodi-Addon in Live / Filme / Serien:
+                // ueber den Addon-Browser (function=index) des Addon-Knotens.
+                setState(() {
+                  showHome = false;
+                  showFavorites = false;
+                  showSourceEpisodes = false;
+                  showLiveTv = false;
+                  showAddonCatalog = false;
+                  showNewSeries = false;
+                  showProviderNew = false;
+                  showResume = false;
+                  showPlaylist = false;
+                  showDownloads = false;
+                });
+                await _browseInto(
+                  'plugin://plugin.video.vavoo/?site=vavootv&function=index',
+                  'VAVOO.TO',
+                  browseAddon: 'vavoo',
+                );
               }),
           _aetherNavItem(Icons.storage, 'Addon-Bestand',
               active: showAddonCatalog, onTap: _toggleAddonCatalog),
