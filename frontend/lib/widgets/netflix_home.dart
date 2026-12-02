@@ -1043,7 +1043,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
   /// disposed). Modifikator-Kombinationen bleiben globalen Shortcuts
   /// überlassen; Pfeile scrollen nicht, sondern bewegen die Auswahl.
   KeyEventResult _onFanKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     final kb = HardwareKeyboard.instance;
     if (kb.isControlPressed || kb.isMetaPressed || kb.isAltPressed) {
       return KeyEventResult.ignored;
@@ -1051,6 +1051,10 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowLeft) {
       _moveFan(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      _moveFan(1);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
