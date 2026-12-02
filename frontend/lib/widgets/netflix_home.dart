@@ -536,7 +536,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     final listed = vm.isFavorite(hero);
     // Hero-Bühne: auf 55–58 vh reduzieren, damit Hero und Posterreihe
     // gleichzeitig sichtbar sind, ohne dass Cover abgeschnitten werden.
-    final heroH = (size.height * 0.57).clamp(300.0, 700.0);
+    final heroH = (size.height * 0.56).clamp(300.0, 700.0);
 
     return SizedBox(
       key: const Key('nf-hero-stage'),
