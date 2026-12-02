@@ -136,6 +136,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Hero-Bild fuellt den Container, Titel unter der Navigation',
+      (tester) async {
+    await _pump(tester, _vm());
+    final stage = find.byKey(const Key('nf-hero-stage'));
+    final stageRect = tester.getRect(stage);
+    final imageRect = tester.getRect(
+        find.descendant(of: stage, matching: find.byType(Image)));
+    expect((imageRect.width - stageRect.width).abs(), lessThan(1.0),
+        reason: 'Hero-Bild muss die volle Breite fuellen');
+    expect((imageRect.height - stageRect.height).abs(), lessThan(1.0),
+        reason: 'Hero-Bild muss die volle Hoehe fuellen');
+    final navBottom = tester.getRect(find.text('Startseite')).bottom;
+    final titleTop = tester.getRect(_heroText('Titel 0')).top;
+    expect(titleTop, greaterThan(navBottom),
+        reason: 'Titel darf nicht von der Navigation verdeckt werden');
+
+    // Grosses Fenster: hier trat previously ein schwarzer Bildrand auf.
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    await tester.pumpAndSettle();
+    final wideRect = tester.getRect(stage);
+    final wideImage = tester.getRect(
+        find.descendant(of: stage, matching: find.byType(Image)));
+    expect((wideImage.width - wideRect.width).abs(), lessThan(1.0),
+        reason: 'kein schwarzer Bildrand bei 1600px');
+    expect((wideImage.height - wideRect.height).abs(), lessThan(1.0));
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('Nachbarposter ueberlappen nur dezent', (tester) async {
+    await _pump(tester, _vm());
+    final a = tester.getRect(_card(1));
+    final b = tester.getRect(_card(2));
+    final overlap = a.right - b.left;
+    expect(overlap, lessThan(a.width * 0.12),
+        reason: 'zu starke Ueberlappung der Poster');
+  });
+
   testWidgets('Hero-Hoehe bleibt beim Wechsel stabil', (tester) async {
     await _pump(tester, _vm());
     final before = tester.getRect(find.byKey(const Key('nf-hero-stage')));

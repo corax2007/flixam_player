@@ -548,17 +548,21 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
             transitionBuilder: (child, animation) =>
                 FadeTransition(opacity: animation, child: child),
             child: heroImage.isNotEmpty
-                ? Image.network(
-                    heroImage,
+                ? SizedBox.expand(
                     key: ValueKey(heroImage),
-                    fit: BoxFit.cover,
-                    alignment: Alignment.centerRight,
-                    cacheWidth: 1600,
-                    errorBuilder: (_, _, _) =>
-                        Container(color: _nfBg),
+                    child: Image.network(
+                      heroImage,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.centerRight,
+                      cacheWidth: 1600,
+                      errorBuilder: (_, _, _) => Container(color: _nfBg),
+                    ),
                   )
-                : Container(
-                    key: const ValueKey('hero-no-image'), color: _nfBg),
+                : SizedBox.expand(
+                    key: const ValueKey('hero-no-image'),
+                    child: Container(color: _nfBg)),
           ),
           // Verlauf: links dunkel für Text, Mitte natürlich,
           // rechts möglichst viel Originalbild.
@@ -590,10 +594,12 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
           ),
           Positioned(
             left: wide ? 48 : 20,
-            top: 88,
+            // Klar unter der Navigation, auch beim Streifen des Hero.
+            top: wide ? 104 : (medium ? 92 : 84),
             right: 24,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
+              constraints: BoxConstraints(
+                  maxWidth: wide ? 720 : (medium ? 640 : 560)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -645,7 +651,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
                           const SizedBox(height: 14),
                           Text(
                             overview,
-                            maxLines: wide ? 3 : 2,
+                            maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Color(0xFFD9D9D9),
@@ -930,9 +936,10 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
         final width = con.maxWidth;
         // Responsive Postergrößen: einheitliches 2:3-Seitenverhältnis,
         // genug Platz fuer die volle Hoehe und den aktiven Scale-Effekt.
-        final cardW = (width * 0.17).clamp(132.0, 216.0);
+        final cardW = (width * 0.17).clamp(132.0, 232.0);
         final cardH = cardW * 1.5;
-        final step = (cardW * 0.82).clamp(100.0, 178.0);
+        // Grosser Schritt -> nur geringe, dezente Ueberlappung der Nachbarn.
+        final step = (cardW * 0.95).clamp(110.0, 220.0);
         final activeScale = 1.16;
         final height = cardH * activeScale + 36;
         final mid = width / 2;
