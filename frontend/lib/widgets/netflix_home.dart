@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'home_variants.dart';
 import 'tv_focusable.dart';
 
@@ -22,11 +23,55 @@ class NetflixHomeView extends StatefulWidget {
   State<NetflixHomeView> createState() => _NetflixHomeViewState();
 }
 
-class _NetflixHomeViewState extends State<NetflixHomeView> {
+class _NetflixHomeViewState extends State<NetflixHomeView>
+    with SingleTickerProviderStateMixin {
   int _hero = 0;
   int _fan = 0;
   String _filter = ''; // '', 'movie', 'tv'
   bool _navSolid = false;
+
+  // ── Zentriertes Poster-Karussell ────────────────────────────────
+  // Ein einziger Controller fuer die kontinuierliche Position (als
+  // Gleitkomma-Index), damit die Mitte bei jeder Bewegung exakt fixiert bleibt.
+  late final AnimationController _fanSlide = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+  late final CurvedAnimation _fanCurve = CurvedAnimation(
+    parent: _fanSlide,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeOutCubic,
+  );
+  double _fanFrom = 0;
+  double _fanTo = 0;
+  final FocusNode _fanFocus = FocusNode(debugLabel: 'flixam-fan-carousel');
+
+  double get _fanPosition => _fanFrom + (_fanTo - _fanFrom) * _fanCurve.value;
+
+  @override
+  void initState() {
+    super.initState();
+    _fanSlide.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant NetflixHomeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Datenwechsel: ohne Animation auf einen gueltigen Index korrigieren.
+    final count = _fanItems().length;
+    if (_fan >= count) {
+      _fan = count > 0 ? count - 1 : 0;
+      _fanFrom = _fanTo = _fan.toDouble();
+    }
+  }
+
+  @override
+  void dispose() {
+    _fanCurve.dispose();
+    _fanSlide.dispose();
+    _fanFocus.dispose();
+    super.dispose();
+  }
 
   static const _navEntries = <Map<String, String>>[
     {'label': 'Startseite', 'view': 'home'},
@@ -783,110 +828,208 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
     final items = _fanItems();
     if (items.isEmpty) return const SizedBox.shrink();
     if (_fan >= items.length) _fan = items.length - 1;
+    if (_fanFrom > items.length - 1) _fanFrom = _fan.toDouble();
+    if (_fanTo > items.length - 1) _fanTo = _fan.toDouble();
 
-    const cardW = 152.0;
-    const step = 106.0;
+    return LayoutBuilder(
+      builder: (ctx, con) {
+        final width = con.maxWidth;
+        // Responsive Postergrößen: einheitliches 2:3-Seitenverhältnis,
+        // genug Platz fuer die volle Hoehe und den aktiven Scale-Effekt.
+        final cardW = (width * 0.17).clamp(132.0, 216.0);
+        final cardH = cardW * 1.5;
+        final step = (cardW * 0.82).clamp(100.0, 178.0);
+        final activeScale = 1.16;
+        final height = cardH * activeScale + 36;
+        final mid = width / 2;
+        // Symmetrische Anzahl sichtbarer Nachbarn je nach Fensterbreite.
+        final perSide =
+            ((mid - cardW * activeScale / 2 - 8) / step).floor().clamp(1, 6);
 
-    return SizedBox(
-      height: 284,
-      child: LayoutBuilder(
-        builder: (ctx, con) {
-          final mid = con.maxWidth / 2;
-          final offsets = <int>[];
-          for (var o = -3; o <= 3; o++) {
-            final i = _fan + o;
-            if (i >= 0 && i < items.length) offsets.add(o);
-          }
-          // Am Anfang der Reihe links bündig ausrichten, damit keine
-          // leere Fläche in der Mitte stehen bleibt.
-          final oMin = offsets.first;
-          final shift = oMin > -3
-              ? 44.0 - (mid + oMin * step - cardW / 2)
-              : 0.0;
-          return ClipRect(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                for (final o in offsets)
-                  Positioned(
-                    left: mid + o * step - cardW / 2 + shift,
-                    top: 14 + o.abs() * 8.0,
-                    child: _fanCard(items[_fan + o], o),
-                  ),
-                Positioned(
-                  left: con.maxWidth - 116,
-                  bottom: 4,
-                  child: Row(
-                    children: [
-                      _fanArrow(Icons.arrow_back_ios_new,
-                          () => _moveFan(-1), false),
-                      const SizedBox(width: 8),
-                      _fanArrow(Icons.arrow_forward_ios,
-                          () => _moveFan(1), true),
+        return AnimatedBuilder(
+          animation: _fanSlide,
+          builder: (ctx, _) {
+            final pos = _fanPosition;
+            final center = pos.round().clamp(0, items.length - 1);
+            final visible = <int>{};
+            for (var i = center - perSide - 1;
+                i <= center + perSide + 1;
+                i++) {
+              if (i >= 0 && i < items.length) visible.add(i);
+            }
+            return Focus(
+              focusNode: _fanFocus,
+              autofocus: true,
+              onKeyEvent: _onFanKey,
+              child: SizedBox(
+                height: height,
+                width: width,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    for (final i in visible) ...[
+                      () {
+                        final d = (i - pos).toDouble();
+                        final closeness =
+                            (1.0 - d.abs().clamp(0.0, 1.0)).toDouble();
+                        final scale = 1.0 + (activeScale - 1.0) * closeness;
+                        final left = mid + d * step - (cardW * scale) / 2;
+                        final top = (height - cardH * scale) / 2;
+                        return Positioned(
+                          key: ValueKey('fan-card-$i'),
+                          left: left,
+                          top: top,
+                          child: _fanCard(
+                            items[i], i, d, scale, cardW,
+                            _fanFocus.hasFocus && i == center),
+                        );
+                      }(),
                     ],
-                  ),
+                    Positioned(
+                      right: 8,
+                      bottom: 2,
+                      child: Row(
+                        children: [
+                          _fanArrow(Icons.arrow_back_ios_new,
+                              () => _moveFan(-1), false),
+                          const SizedBox(width: 8),
+                          _fanArrow(Icons.arrow_forward_ios,
+                              () => _moveFan(1), true),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
-      ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 
-  void _moveFan(int delta) {
+  void _moveFan(int delta) => _goToFan(_fan + delta);
+
+  /// Exakt zentrierte Navigation: `index` wird zur neuen Mitte, von der
+  /// aktuellen (ggf. noch animierten) Position aus weich nach rechts/links.
+  void _goToFan(int index) {
     final items = _fanItems();
     if (items.isEmpty) return;
-    final next = (_fan + delta).clamp(0, items.length - 1);
-    setState(() => _fan = next);
+    final next = index.clamp(0, items.length - 1);
+    if (next == _fan) {
+      _fanFocus.requestFocus();
+      return;
+    }
+    _fanFrom = _fanPosition;
+    _fanTo = next.toDouble();
+    _fan = next;
+    _fanSlide
+      ..reset()
+      ..forward();
+    _fanFocus.requestFocus();
   }
 
-  Widget _fanCard(Map<String, dynamic> item, int offset) {
-    final vm = widget.vm;
+  /// Zentraler Keyboard-Handler des Karussells (ein Listener, sauber
+  /// disposed). Modifikator-Kombinationen bleiben globalen Shortcuts
+  /// überlassen; Pfeile scrollen nicht, sondern bewegen die Auswahl.
+  KeyEventResult _onFanKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final kb = HardwareKeyboard.instance;
+    if (kb.isControlPressed || kb.isMetaPressed || kb.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowLeft) {
+      _moveFan(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight) {
+      _moveFan(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      node.focusInDirection(TraversalDirection.up);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      node.focusInDirection(TraversalDirection.down);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.space) {
+      final items = _fanItems();
+      if (items.isNotEmpty) widget.vm.onOpenDetail(items[_fan]);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      node.unfocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _fanCard(Map<String, dynamic> item, int index, double distance,
+      double scale, double cardW, bool focused) {
     final poster = item['poster_url']?.toString() ?? '';
-    final scale = offset == 0
-        ? 1.2
-        : (offset.abs() == 1 ? 0.95 : (offset.abs() == 2 ? 0.82 : 0.72));
-    final active = offset == 0;
+    final active = index == _fan;
+    final w = cardW * scale;
+    final h = w * 1.5;
+    final opacity = (1.0 - distance.abs() * 0.09).clamp(0.65, 1.0);
 
     return Opacity(
-      opacity: offset.abs() >= 3 ? 0.55 : 1.0,
+      opacity: opacity,
       child: Transform(
         alignment: Alignment.center,
         transform: Matrix4.identity()
           ..setEntry(3, 2, 0.0014)
-          ..rotateY((offset.clamp(-3, 3) * -0.14).toDouble()),
-        child: Transform.scale(
-          scale: scale,
-          child: TvFocusable(
+          ..rotateY((distance.clamp(-3, 3) * -0.12).toDouble()),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
             onTap: () {
-              setState(() => _fan = _fan + offset);
-              vm.onOpenDetail(item);
+              if (active) {
+                widget.vm.onOpenDetail(item);
+              } else {
+                // Nachbar klicken -> dieser wird die neue Mitte.
+                _goToFan(index);
+              }
             },
-            builder: (focused) => Container(
-              width: 152,
-              height: 216,
+            child: Container(
+              width: w,
+              height: h,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
+                color: _nfSurface,
+                borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: active || focused ? _nfRed : Colors.white24,
-                  width: active || focused ? 2 : 1,
+                  color: active ? _nfRed : Colors.white24,
+                  width: active ? 2 : 1,
                 ),
-                boxShadow: active
+                boxShadow: focused
                     ? const [
                         BoxShadow(
-                            color: Color(0x99000000),
-                            blurRadius: 24,
-                            offset: Offset(0, 10)),
+                            color: Color(0x99E50914),
+                            blurRadius: 18,
+                            spreadRadius: 2),
                       ]
-                    : null,
+                    : (active
+                        ? const [
+                            BoxShadow(
+                                color: Color(0x99000000),
+                                blurRadius: 24,
+                                offset: Offset(0, 10)),
+                          ]
+                        : null),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: poster.isNotEmpty
-                  ? Image.network(poster,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const _PosterFallbackBox())
-                  : const _PosterFallbackBox(),
+              // Kein Cropping: das komplette Cover ist im 2:3-Rahmen sichtbar.
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: poster.isNotEmpty
+                    ? Image.network(poster,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const _PosterFallbackBox())
+                    : const _PosterFallbackBox(),
+              ),
             ),
           ),
         ),
@@ -895,22 +1038,20 @@ class _NetflixHomeViewState extends State<NetflixHomeView> {
   }
 
   Widget _fanArrow(IconData icon, VoidCallback onTap, bool primary) {
-    return TvFocusable(
-      onTap: onTap,
-      builder: (focused) => Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: primary ? _nfRed : Colors.black.withValues(alpha: 0.7),
-          border: Border.all(
-              color: focused ? Colors.white : Colors.white24, width: 2),
-        ),
-        child: IconButton(
-          padding: EdgeInsets.zero,
-          onPressed: onTap,
-          icon: Icon(icon,
-              size: 15, color: primary ? Colors.white : Colors.white70),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: primary ? _nfRed : Colors.black.withValues(alpha: 0.7),
+            border: Border.all(color: Colors.white24, width: 1.5),
+          ),
+          child: Icon(icon, size: 14,
+              color: primary ? Colors.white : Colors.white70),
         ),
       ),
     );
