@@ -334,15 +334,18 @@ class cTMDB:
         logger.error('TMDB: Alle API Keys fehlgeschlagen!')
         return {}
 
-    def _tmdbList(self, action, field=''):
+    def _tmdbList(self, action, field='', page=None):
         """Eine Liste von TMDB — Eintraege als Dicts, aus dem Antwortfeld `field` oder (leer) der Antwort
         selbst — hoechstens einmal je Kodi-Aufruf holen; leer, wenn TMDB nicht liefert (Logzeile), und
         auch dieser Fehlschlag gilt fuer den Rest des Aufrufs (kein zweiter Versuch). Der requestHandler
-        cacht die Antwort selbst (cacheTime). Nutzer: getGenreList, getLanguage."""
-        key = (self.lang, action)
+        cacht die Antwort selbst (cacheTime). Nutzer: getGenreList, getLanguage.
+
+        Optional `page` (1-based) fuer Paginierung (VAVOO.TO-Filme/Serien-Beliebte/Angesagte).
+        """
+        key = (self.lang, action, page or 0)
         with cTMDB._listLock:
             if key not in cTMDB._lists:
-                data = self._call(action)
+                data = self._call(action, ('page=%d' % page) if page else '')
                 items = data if not field else (data.get(field) if isinstance(data, dict) else None)
                 items = [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
                 if not items:

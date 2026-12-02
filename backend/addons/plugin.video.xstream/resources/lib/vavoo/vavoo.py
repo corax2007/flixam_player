@@ -828,21 +828,37 @@ def _vavoo_list_entries(list_id):
         logger.error("[vavoo] CC-API list %s failed: %s" % (lid, e))
 
     suffix = lid.split('.', 1)[1] if '.' in lid else 'popular'
-    action = '%s/%s' % (media, suffix)
+    # TMDB nennt die Trends "trending/movie/week" bzw. "trending/tv/week",
+    # nicht "movie/trending" (das liefert status 34 = Resource not found).
+    if suffix == 'trending':
+        action = 'trending/%s/week' % media
+    else:
+        action = '%s/%s' % (media, suffix)
     from resources.lib.tmdb.api import cTMDB
     tmdb = cTMDB()
-    items = tmdb._tmdbList(action, 'results') or []
-    items = items if isinstance(items, list) else []
-    for it in items:
-        if not isinstance(it, dict):
-            continue
-        title = str(it.get('title') or it.get('name') or '').strip()
-        if not title:
-            continue
-        year = str(it.get('release_date') or it.get('first_air_date') or '')[:4]
-        label = '%s (%s)' % (title, year) if year else title
-        eid = '%s.%s' % (kind, it.get('id'))
-        entries.append((label, _url(function="get", id=eid), False))
+    entries_all = []
+    for page in range(1, 6):
+        # Mehrere TMDB-Seiten pro Liste abholen (Beliebte/Angesagte: bis zu 100 Eintraege),
+        # damit nicht nur die erste Seite (20 Titel) angezeigt wird.
+        page_items = tmdb._tmdbList(action, 'results', page=page) or []
+        page_items = page_items if isinstance(page_items, list) else []
+        if not page_items:
+            break
+        added_page = False
+        for it in page_items:
+            if not isinstance(it, dict):
+                continue
+            title = str(it.get('title') or it.get('name') or '').strip()
+            if not title:
+                continue
+            year = str(it.get('release_date') or it.get('first_air_date') or '')[:4]
+            label = '%s (%s)' % (title, year) if year else title
+            eid = '%s.%s' % (kind, it.get('id'))
+            entries_all.append((label, _url(function="get", id=eid), False))
+            added_page = True
+        if not added_page:
+            break
+    entries = entries_all
     return entries
 
 
