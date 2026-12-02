@@ -1708,6 +1708,7 @@ class _HomePageState extends State<HomePage> {
                       [3, 'Kino', 'Poster-Karussell mit Detailpanel'],
                     if (!Platform.isAndroid)
                       [4, 'Netflix', 'Rotes Akzent-Design mit großem Titel-Hero'],
+                    [5, 'Card Mode', 'Sammelkarten-Oberfläche mit 3D-Flip'],
                   ])
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
@@ -6957,7 +6958,7 @@ class _HomePageState extends State<HomePage> {
           // wird dort auf das Original-Home zurueckgefuehrt.
           if (!Platform.isAndroid &&
               appSettings.homeDesign >= 1 &&
-              appSettings.homeDesign <= 4 &&
+              appSettings.homeDesign <= 5 &&
               showHome &&
               !showPlayer &&
               selectedProviderId == null)
