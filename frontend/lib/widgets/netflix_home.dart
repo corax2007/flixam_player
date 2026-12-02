@@ -360,7 +360,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
                       // minimalster Abstand, Hero und Karussell nah beieinander (im requested Range 15–20 px),
                       // damit Hero und Karussell gleichzeitig sichtbar sind,
                       // und genug Platz für die unteren Reihen bleibt.
-                      SizedBox(height: 2),
+                      SizedBox(height: 15),
                       // Großes überlappendes Karussell in der Mitte.
                       _fanRow(),
                       // etwas enger: Platz für die unteren Reihen schaffen.
