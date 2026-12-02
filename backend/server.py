@@ -543,7 +543,7 @@ ADDON_CATALOG_SITES = [
     "animetoast", "aniworld", "burningseries", "einschalten", "filmo",
     "filmpalast", "hdfilme", "internetarchive", "kellerkino", "kinoger",
     "megakino", "moflix-stream", "movie2k", "netzkino", "serienstream",
-    "streamcloud", "vavoo",
+    "streamcloud",
 ]
 
 # Kodi-Addon-ID -> Backend-Addon-Pfad (Addon-Knoten). "vavoo" zeigt auf das

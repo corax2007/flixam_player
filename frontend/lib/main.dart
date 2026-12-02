@@ -147,7 +147,6 @@ class _HomePageState extends State<HomePage> {
   int zapSeconds = 5;
   Timer? _zapTimer;
   bool showLiveTv = false;
-  bool showVavoo = false;
   bool liveLoading = false;
   List<dynamic> liveChannels = [];
   Map<String, dynamic> liveEpg = {};
@@ -1832,7 +1831,7 @@ class _HomePageState extends State<HomePage> {
                       },
                     ),
                   Text(
-                      'Aktives Addon: ${addon == 'xstream' ? 'xStream' : (addon == 'xship' ? 'xShip' : 'VAVOO.TO')}',
+                      'Aktives Addon: ${addon == 'xship' ? 'xShip' : 'xStream'}',
                       style: const TextStyle(fontSize: 13)),
                   const SizedBox(height: 10),
                   Text('Eigene Quellen: ${CustomSources.path}',
@@ -6442,33 +6441,7 @@ class _HomePageState extends State<HomePage> {
             _aetherNavItem(Icons.download_for_offline_outlined, 'Downloads',
                 active: showDownloads, onTap: _toggleDownloads),
           _aetherNavItem(Icons.live_tv, 'Live TV',
-              active: showLiveTv && !showVavoo, onTap: () async {
-                setState(() => showVavoo = false);
-                await _toggleLiveTv();
-              }),
-          _aetherNavItem(Icons.live_tv, 'VAVOO.TO',
-              active: showVavoo, onTap: () async {
-                setState(() => showVavoo = true);
-                // VAVOO.TO fuehrt wie das Kodi-Addon in Live / Filme / Serien:
-                // ueber den Addon-Browser (function=index) des Addon-Knotens.
-                setState(() {
-                  showHome = false;
-                  showFavorites = false;
-                  showSourceEpisodes = false;
-                  showLiveTv = false;
-                  showAddonCatalog = false;
-                  showNewSeries = false;
-                  showProviderNew = false;
-                  showResume = false;
-                  showPlaylist = false;
-                  showDownloads = false;
-                });
-                await _browseInto(
-                  'plugin://plugin.video.vavoo/?site=vavootv&function=index',
-                  'VAVOO.TO',
-                  browseAddon: 'vavoo',
-                );
-              }),
+              active: showLiveTv, onTap: _toggleLiveTv),
           _aetherNavItem(Icons.storage, 'Addon-Bestand',
               active: showAddonCatalog, onTap: _toggleAddonCatalog),
           _aetherNavItem(Icons.new_releases, 'Neu bei Anbietern',
@@ -6585,7 +6558,7 @@ class _HomePageState extends State<HomePage> {
                   Text('VPN',
                       style: TextStyle(fontSize: 10, color: Colors.white54)),
                   const Spacer(),
-                  for (final a in ['xstream', 'xship', 'vavoo'])
+                  for (final a in ['xstream', 'xship'])
                     Padding(
                       padding: const EdgeInsets.only(left: 4),
                       child: InkWell(
@@ -6599,7 +6572,7 @@ class _HomePageState extends State<HomePage> {
                             border: Border.all(color: Colors.white24),
                           ),
                           child: Text(
-                            a == 'xstream' ? 'xS' : (a == 'xship' ? 'xSh' : 'VAVOO.TO'),
+                            a == 'xstream' ? 'xS' : 'xSh',
                             style: TextStyle(
                               fontSize: 9,
                               color: addon == a ? Colors.black : Colors.white70,
@@ -6701,7 +6674,6 @@ class _HomePageState extends State<HomePage> {
                         segments: const [
                           ButtonSegment(value: 'xstream', label: Text('xStream')),
                           ButtonSegment(value: 'xship', label: Text('xShip')),
-                          ButtonSegment(value: 'vavoo', label: Text('VAVOO.TO')),
                         ],
                         selected: {addon},
                         onSelectionChanged: (s) => setState(() => addon = s.first),
