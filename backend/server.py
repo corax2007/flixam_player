@@ -543,7 +543,7 @@ ADDON_CATALOG_SITES = [
     "animetoast", "aniworld", "burningseries", "einschalten", "filmo",
     "filmpalast", "hdfilme", "internetarchive", "kellerkino", "kinoger",
     "megakino", "moflix-stream", "movie2k", "netzkino", "serienstream",
-    "streamcloud",
+    "streamcloud", "vavoo",
 ]
 
 # Kodi-Addon-ID -> Backend-Addon-Pfad (Addon-Knoten). "vavoo" zeigt auf das
@@ -832,15 +832,26 @@ def addon_catalog_sites():
 def addon_catalog(site: str = Query(""), type: str = Query("movie"),
                   pages: int = 15):
     """Bestands-Katalog einer Site: alle Filme oder Serien, die dort liegen."""
-    if site not in ADDON_CATALOG_SITES:
+    if site not in ADDON_CATALOG_SITES and site != "vavoo":
         return {"items": []}
     cache_key = f"addon|catalog|{site}|{type}|{pages}"
     if cache_key in _TMDB_CACHE:
         return {"items": _TMDB_CACHE[cache_key]}
-    addon_id = "plugin.video.xstream"
+    # VAVOO.TO ist als Addon-Knoten ausgenommen: Site "vavoo" zeigt die
+    # VAVOO.TO-Bereiche (Filme ueber function=indexMovie, Serien ueber
+    # function=indexSerie) des Addon-Knotens plugin.video.vavoo.
+    addon_id = "plugin.video.vavoo" if site == "vavoo" else "plugin.video.xstream"
     base = f"plugin://{addon_id}/"
     try:
-        root = run_addon(addon_id, base + f"?site={quote(site)}")
+        if site == "vavoo":
+            # VAVOO.TO: Filme ueber function=indexMovie, Serien ueber function=indexSerie.
+            root = run_addon(
+                addon_id,
+                base + "?site=vavootv&function="
+                + ("indexMovie" if type == "movie" else "indexSerie"),
+            )
+        else:
+            root = run_addon(addon_id, base + f"?site={quote(site)}")
         wanted = ("filme", "movies", "alle filme") if type == "movie" \
             else ("serien", "shows", "tv", "alle serien")
         menu = next(
@@ -868,7 +879,10 @@ def addon_catalog(site: str = Query(""), type: str = Query("movie"),
                 or "function=showSeasons" in str(i.get("url") or "")
                 for i in level
             )
-            if has_entries:
+            if has_entries or site == "vavoo":
+                # VAVOO.TO-Listen enthalten direkt abspielbare Filme/-Serien
+                # (function=get) statt Hoster-/Staffel-Ordnern — die Menu-Adresse
+                # ist die Listen-Adresse.
                 start_url = menu_url
             else:
                 target = next(
@@ -893,7 +907,8 @@ def addon_catalog(site: str = Query(""), type: str = Query("movie"),
         item_url = str(it.get("url") or "")
         if not ("function=showHosters" in item_url
                 or "function=showSeasons" in item_url
-                or item_url.startswith(("http://", "https://"))):
+                or item_url.startswith(("http://", "https://"))
+                or ("function=get" in item_url and site == "vavoo")):
             continue
         title = re.sub(r"\[I\].*?\[/I\]", "", str(it.get("title") or "")).strip()
         title = re.sub(r"\s*\(\d{4}\)\s*$", "", title).strip()
@@ -954,11 +969,13 @@ def addon_browse(addon: str = Query("xstream"), url: str = Query(None), query: s
         third = url
     else:
         third = plugin_url
+        if addon == "vavoo":
+            # VAVOO.TO-Hauptmenue des Addon-Knotens: Live / Filme / Serien.
+            # (Filme/Serien listen ueber function=list weiter; Live ueber function=live
+            # bzw. den unparametrisierten Live-Fallback in /vavoo/channels.)
+            third = "plugin://plugin.video.vavoo/?site=vavootv&function=index"
         if query:
-            if "?" in query:
-                third = query
-            else:
-                third = f"{plugin_url}?{query}"
+            third = query if "?" in query else f"{third}?{query}"
     items = _collect_pages(addon_id, third)
     items = _enrich_items(items)
     return {"items": items, "count": len(items)}

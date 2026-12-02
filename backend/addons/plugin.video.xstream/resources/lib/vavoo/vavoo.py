@@ -668,6 +668,262 @@ def show_channels(params):
     xbmcplugin.endOfDirectory(_handle())
 
 
+# =============================================================================
+# VAVOO.TO-HAUPTMENUE, FILME UND SERIEN
+# =============================================================================
+
+def show_index(params):
+    """VAVOO.TO-Hauptmenue: Live / Filme / Serien.
+
+    Der Vavoo-Addon-Knoten zeigt wie der Kodi-Addon VAVOO.TO die drei
+    Bereiche: Live-TV, Filme und Serien. Live ist der bisherige Senderbereich;
+    Filme und Serien sind eigene Ordner-Ebenen dieses Addon-Knotens.
+    """
+    xbmcplugin.setContent(_handle(), "files")
+    _add_dir("Live", isFolder=True, function="live")
+    _add_dir("Filme", isFolder=True, function="indexMovie")
+    _add_dir("Serien", isFolder=True, function="indexSerie")
+    xbmcplugin.endOfDirectory(_handle())
+
+
+def show_index_movie(params):
+    """VAVOO.TO-Filme-Index: Beliebte Filme, Angesagte Filme, Genres, Suche."""
+    xbmcplugin.setContent(_handle(), "movies")
+    _add_dir("Beliebte Filme", isFolder=True, function="list", id="movie.popular")
+    _add_dir("Angesagte Filme", isFolder=True, function="list", id="movie.trending")
+    _add_dir("Genres", isFolder=True, function="genres", id="movie.genre")
+    _add_dir("Suche", isFolder=True, function="search", id="movie.search")
+    xbmcplugin.endOfDirectory(_handle())
+
+
+def show_index_serie(params):
+    """VAVOO.TO-Serien-Index: Beliebte Serien, Angesagte Serien, Genres, Suche."""
+    xbmcplugin.setContent(_handle(), "tvshows")
+    _add_dir("Beliebte Serien", isFolder=True, function="list", id="series.popular")
+    _add_dir("Angesagte Serien", isFolder=True, function="list", id="series.trending")
+    _add_dir("Genres", isFolder=True, function="genres", id="series.genre")
+    _add_dir("Suche", isFolder=True, function="search", id="series.search")
+    xbmcplugin.endOfDirectory(_handle())
+
+
+def _vavoo_source_mirrors(data):
+    """Mirror-Liste des VAVOO.TO-Backends (mediahubmx-source.json) fuer einen
+    Film oder eine Serie (TMDB-basiert, wie im Kodi-Addon VAVOO.TO ueber die
+    CC-API erreichbar)."""
+    oRequest = cRequestHandler(
+        "%s/%s" % (API_BASE_URL, "mediahubmx-source.json"),
+        caching=False, ignoreErrors=True, method='POST', data=json.dumps(data))
+    oRequest.addHeaderEntry('User-Agent', auth.CATALOG_UA)
+    oRequest.addHeaderEntry('Accept', 'application/json')
+    oRequest.addHeaderEntry('Content-Type', 'application/json; charset=utf-8')
+    try:
+        signature = auth.get_signature() or ''
+    except Exception:
+        signature = ''
+    if signature:
+        oRequest.addHeaderEntry('auth-token', signature)
+    content = oRequest.request()
+    status = oRequest.getStatus()
+    mirrors = None
+    if content and str(status) == '200':
+        try:
+            mirrors = json.loads(content)
+        except Exception:
+            mirrors = None
+    out = []
+    if isinstance(mirrors, list):
+        for m in mirrors:
+            if isinstance(m, dict) and str(m.get("url") or ""):
+                out.append(m)
+    return out
+
+
+def _ccapi(action, params):
+    """Einzelabruf ueber die CC-API des VAVOO.TO-Backends (Filme/Serien-Listen)."""
+    url = "%s/%s?%s" % (API_BASE_URL, action, urlencode(params))
+    oRequest = cRequestHandler(url, caching=False, ignoreErrors=True, method='GET')
+    oRequest.addHeaderEntry('User-Agent', auth.CATALOG_UA)
+    oRequest.addHeaderEntry('Accept', 'application/json')
+    oRequest.addHeaderEntry('Content-Type', 'application/json; charset=utf-8')
+    try:
+        signature = auth.get_signature() or ''
+    except Exception:
+        signature = ''
+    if signature:
+        oRequest.addHeaderEntry('auth-token', signature)
+    content = oRequest.request()
+    status = oRequest.getStatus()
+    result = None
+    if content and str(status) == '200':
+        try:
+            result = json.loads(content)
+        except Exception:
+            result = None
+    if not isinstance(result, dict):
+        raise VavooRequestError("CC-API %s failed (status=%s)" % (action, status))
+    return result
+
+
+def _vavoo_list_entries(list_id):
+    """Eintraege einer VAVOO.TO-Liste als (Titel, Play-URL, isFolder) Paare.
+
+    list_id-Formen:
+      <kind>.popular / <kind>.trending                 -> Beliebte/Angesagte Filme/Serien
+      <kind>.genre                                     -> Genre-Ordner
+      <kind>.genre=<Name> / <kind>.search=<Query>    -> gefilterte Listen
+    Primaer die CC-API des VAVOO.TO-Backends, Fallback ueber TMDB-Beliebte/
+    Angesagte Listen (identische Content-Kategorien).
+    """
+    lid = str(list_id or "")
+    kind = 'movie' if lid.startswith('movie') else 'series'
+    media = 'movie' if kind == 'movie' else 'tv'
+    entries = []
+
+    if lid == '%s.genre' % kind or '.genre=' in lid or '.search=' in lid:
+        from resources.lib.tmdb.api import cTMDB
+        tmdb = cTMDB()
+        if lid == '%s.genre' % kind:
+            genres = tmdb._tmdbList('genre/%s/list' % media, 'genres') or []
+            genres = genres if isinstance(genres, list) else []
+            for g in genres:
+                gid = str(g.get('id') or '')
+                gname = str(g.get('name') or '').strip()
+                if not gid or not gname:
+                    continue
+                entries.append((gname, _url(function="list", id='%s.genre=%s' % (kind, gid)), True))
+            return entries
+        query = lid.split('.search=', 1)[1] if '.search=' in lid else ''
+        try:
+            results = tmdb._tmdbList('search/%s' % ('movie' if kind == 'movie' else 'tv'), 'results') or []
+        except Exception:
+            results = []
+        results = results if isinstance(results, list) else []
+        if query:
+            found = []
+            for it in results:
+                hay = '%s %s' % (str(it.get('title') or it.get('name') or ''), str(it.get('overview') or ''))
+                if query.lower() not in hay.lower():
+                    continue
+                year = str(it.get('release_date') or it.get('first_air_date') or '')[:4]
+                label = '%s (%s)' % (it.get('title') or it.get('name') or '', year) if year else (it.get('title') or it.get('name') or '')
+                found.append((label, _url(function="get", id='%s.%s' % (kind, it.get('id'))), False))
+            entries = found
+        return entries
+
+    try:
+        result = _ccapi("list", {"id": lid})
+        raw = result.get("data") if isinstance(result, dict) else None
+        if isinstance(raw, list) and raw:
+            for e in raw:
+                if not isinstance(e, dict):
+                    continue
+                title = str(e.get("description") or e.get("title") or "").strip()
+                if not title:
+                    continue
+                eid = str(e.get("id") or "")
+                url = _url(function="get", id=eid) if eid else _url(function="get", id="")
+                entries.append((title, url, False))
+            return entries
+    except Exception as e:
+        logger.error("[vavoo] CC-API list %s failed: %s" % (lid, e))
+
+    suffix = lid.split('.', 1)[1] if '.' in lid else 'popular'
+    action = '%s/%s' % (media, suffix)
+    from resources.lib.tmdb.api import cTMDB
+    tmdb = cTMDB()
+    items = tmdb._tmdbList(action, 'results') or []
+    items = items if isinstance(items, list) else []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        title = str(it.get('title') or it.get('name') or '').strip()
+        if not title:
+            continue
+        year = str(it.get('release_date') or it.get('first_air_date') or '')[:4]
+        label = '%s (%s)' % (title, year) if year else title
+        eid = '%s.%s' % (kind, it.get('id'))
+        entries.append((label, _url(function="get", id=eid), False))
+    return entries
+
+
+def _vavoo_add_entries(list_id, content_type):
+    """Eine VAVOO.TO-Liste in Kodi-Ordnereintraege uebersetzen."""
+    xbmcplugin.setContent(_handle(), content_type)
+    entries = _vavoo_list_entries(list_id)
+    if not entries:
+        _error_dialog(_L(30851), _L(30852) % list_id)
+        xbmcplugin.endOfDirectory(_handle(), succeeded=False)
+        return False
+    added = []
+    for title, url, is_folder in entries:
+        listitem = xbmcgui.ListItem(title)
+        listitem.setArt({'icon': LOGO, 'thumb': LOGO, 'poster': LOGO})
+        try:
+            vtag = listitem.getVideoInfoTag()
+            vtag.setMediaType('video')
+            vtag.setTitle(title)
+            vtag.setPlot(' ')
+        except Exception:
+            pass
+        if not is_folder:
+            listitem.setProperty("IsPlayable", "true")
+        added.append((url, listitem, is_folder))
+    xbmcplugin.addDirectoryItems(_handle(), added, len(added))
+    xbmcplugin.endOfDirectory(_handle())
+    return True
+
+
+def show_list(params):
+    """Filme-/Serien-Liste einer VAVOO.TO-Kategorie (Beliebte/Angesagte/Genres/Suche)."""
+    list_id = str(params.getValue('id') or 'movie.popular')
+    kind = 'movie' if list_id.startswith('movie') else 'series'
+    return _vavoo_add_entries(list_id, "movies" if kind == 'movie' else "tvshows")
+
+
+def show_genres(params):
+    """Genre-Ordner der VAVOO.TO-Kategorie (Filme oder Serien)."""
+    list_id = str(params.getValue('id') or 'movie.genre')
+    return _vavoo_add_entries(list_id, "movies" if list_id.startswith('movie') else "tvshows")
+
+
+def show_search(params):
+    """Such-Liste der VAVOO.TO-Kategorie (Filme oder Serien)."""
+    list_id = str(params.getValue('id') or 'movie.search')
+    return _vavoo_add_entries(list_id, "movies" if list_id.startswith('movie') else "tvshows")
+
+
+def _get(params):
+    """VAVOO.TO-Film-/Serien-Aufruf: Quelle ueber die VAVOO-Resolve-API holen."""
+    entry_id = str(params.getValue('id') or '')
+    kind, _, raw_id = entry_id.partition('.')
+    try:
+        tmdb_id = int(str(raw_id or ''))
+    except (TypeError, ValueError):
+        tmdb_id = 0
+    if not tmdb_id:
+        _error_dialog(_L(30851), _L(30852) % entry_id)
+        return
+    data = {'language': 'de', 'region': 'AT', 'type': 'movie', 'ids': {'tmdb_id': tmdb_id}, 'name': ''}
+    if kind == 'series':
+        data['type'] = 'series'
+    mirrors = _vavoo_source_mirrors(data)
+    if not mirrors:
+        _error_dialog(_L(30851), _L(30852) % entry_id)
+        return
+    final_url, stream_headers = resolve_link(mirrors[0].get("url"))
+    title = str(params.getValue('title') or 'VAVOO.TO')
+    listitem = xbmcgui.ListItem(title)
+    if '.m3u8' in final_url:
+        listitem.setMimeType('application/vnd.apple.mpegurl')
+        listitem.setContentLookup(False)
+    try:
+        listitem.setPath(final_url)
+    except Exception:
+        listitem.path = final_url
+    listitem.setProperty("IsPlayable", "true")
+    xbmcplugin.setResolvedUrl(_handle(), True, listitem)
+
+
 def refresh_channels(params):
     """Senderliste von GROUP mit Fortschrittsanzeige frisch abrufen, dann neu laden."""
     group = GROUP
@@ -808,5 +1064,21 @@ def dispatch(function, params):
         refresh_channels(params)
     elif function == 'play':
         play(params)
+    elif function == 'get':
+        _get(params)
+    elif function == 'index':
+        show_index(params)
+    elif function == 'indexMovie':
+        show_index_movie(params)
+    elif function == 'indexSerie':
+        show_index_serie(params)
+    elif function == 'list':
+        show_list(params)
+    elif function == 'genres':
+        show_genres(params)
+    elif function == 'search':
+        show_search(params)
+    elif function == 'live':
+        show_channels(params)
     else:
         show_channels(params)
