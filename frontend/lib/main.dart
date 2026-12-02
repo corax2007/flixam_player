@@ -147,6 +147,7 @@ class _HomePageState extends State<HomePage> {
   int zapSeconds = 5;
   Timer? _zapTimer;
   bool showLiveTv = false;
+  bool showVavoo = false;
   bool liveLoading = false;
   List<dynamic> liveChannels = [];
   Map<String, dynamic> liveEpg = {};
@@ -6440,9 +6441,17 @@ class _HomePageState extends State<HomePage> {
             _aetherNavItem(Icons.download_for_offline_outlined, 'Downloads',
                 active: showDownloads, onTap: _toggleDownloads),
           _aetherNavItem(Icons.live_tv, 'Live TV',
-              active: showLiveTv, onTap: _toggleLiveTv),
+              active: showLiveTv && !showVavoo, onTap: () async {
+                setState(() => showVavoo = false);
+                await _toggleLiveTv();
+              }),
           _aetherNavItem(Icons.live_tv, 'VAVOO.TO',
-              active: showLiveTv, onTap: () => _activateView('live')),
+              active: showVavoo, onTap: () async {
+                setState(() => showVavoo = true);
+                if (!showLiveTv) {
+                  _activateView('live');
+                }
+              }),
           _aetherNavItem(Icons.storage, 'Addon-Bestand',
               active: showAddonCatalog, onTap: _toggleAddonCatalog),
           _aetherNavItem(Icons.new_releases, 'Neu bei Anbietern',
