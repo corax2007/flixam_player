@@ -27,6 +27,8 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     with SingleTickerProviderStateMixin {
   int _hero = 0;
   int _fan = 0;
+  String _fanKey = ''; // Identitaet der Auswahl ueber Datenchargen hinweg
+  Map<String, dynamic>? _selectedHero; // Hero folgt dem Carousel
   String _filter = ''; // '', 'movie', 'tv'
   bool _navSolid = false;
 
@@ -54,14 +56,31 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     _fanSlide.value = 1;
   }
 
+  static String _itemKey(Map<String, dynamic> item) =>
+      (item['title']?.toString() ?? '').trim().toLowerCase();
+
   @override
   void didUpdateWidget(covariant NetflixHomeView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Datenwechsel: ohne Animation auf einen gueltigen Index korrigieren.
-    final count = _fanItems().length;
-    if (_fan >= count) {
-      _fan = count > 0 ? count - 1 : 0;
+    // Datenwechsel: Auswahl anhand des Titels wiederfinden, ohne Duplikate
+    // und ohne die Animation zu stoeren (Nachladen bewahrt die Auswahl).
+    final items = _fanItems();
+    if (items.isEmpty) return;
+    if (_fanKey.isEmpty) _fanKey = _itemKey(items[0]);
+    final idx = items.indexWhere((e) => _itemKey(e) == _fanKey);
+    if (idx >= 0) {
+      if (idx != _fan) {
+        _fan = idx;
+        _fanFrom = _fanTo = idx.toDouble();
+        _fanSlide.value = 1;
+      }
+      _selectedHero = items[idx];
+    } else {
+      _fan = items.length - 1;
+      _fanKey = _itemKey(items[_fan]);
       _fanFrom = _fanTo = _fan.toDouble();
+      _fanSlide.value = 1;
+      _selectedHero = items[_fan];
     }
   }
 
@@ -193,12 +212,11 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
   }
 
   void _selectHero(int index) {
-    final heroes = _heroes();
-    if (heroes.isEmpty) return;
-    _hero = index % heroes.length;
-    if (_hero < 0) _hero += heroes.length;
-    widget.vm.onHeroChanged(heroes[_hero]);
-    setState(() {});
+    // Hero-Pfeile navigieren in derselben Datenquelle wie das Karussell.
+    final items = _fanItems();
+    if (items.isEmpty) return;
+    final len = items.length;
+    _goToFan(((index % len) + len) % len);
   }
 
   void _navTap(String view) {
@@ -295,8 +313,22 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     }
 
     final heroes = _heroes();
-    if (_hero >= heroes.length) _hero = 0;
-    final hero = heroes[_hero];
+    final carousel = _fanItems();
+    if (carousel.isNotEmpty) {
+      if (_fan >= carousel.length) _fan = carousel.length - 1;
+      if (_fanKey.isEmpty) _fanKey = _itemKey(carousel[_fan]);
+      // Das aktuell ausgewaehlte Poster ist die Datenquelle des Hero.
+      _selectedHero ??= carousel[_fan];
+    }
+    final hero = _selectedHero ??
+        (heroes.isNotEmpty
+            ? heroes.first
+            : {
+                'title': 'Flixam',
+                'overview': 'Startseite wird geladen …',
+                'poster_url': '',
+                'backdrop_url': '',
+              });
     final size = MediaQuery.sizeOf(context);
     final wide = size.width >= 1100;
     final medium = size.width >= 760;
@@ -488,6 +520,10 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     final vm = widget.vm;
     final title = hero['title']?.toString() ?? 'Flixam';
     final backdrop = hero['backdrop_url']?.toString() ?? '';
+    // Fallback: das eigene Poster des Titels, nie ein fremdes Bild.
+    final heroImage = backdrop.isNotEmpty
+        ? backdrop
+        : (hero['poster_url']?.toString() ?? '');
     final overview = hero['overview']?.toString() ?? '';
     final src = (vm.heroSources != null && vm.heroSources!.isNotEmpty)
         ? vm.heroSources!.first
@@ -498,21 +534,32 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     final heroH = (size.height * 0.70).clamp(360.0, 780.0);
 
     return SizedBox(
+      key: const Key('nf-hero-stage'),
       width: double.infinity,
       height: heroH,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (backdrop.isNotEmpty)
-            Image.network(
-              backdrop,
-              fit: BoxFit.cover,
-              alignment: Alignment.centerRight,
-              cacheWidth: 1600,
-              errorBuilder: (_, _, _) => Container(color: _nfBg),
-            )
-          else
-            Container(color: _nfBg),
+          // Weiche Überblendung beim Titelwechsel; identische Hoehe, kein Sprung.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 420),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            transitionBuilder: (child, animation) =>
+                FadeTransition(opacity: animation, child: child),
+            child: heroImage.isNotEmpty
+                ? Image.network(
+                    heroImage,
+                    key: ValueKey(heroImage),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.centerRight,
+                    cacheWidth: 1600,
+                    errorBuilder: (_, _, _) =>
+                        Container(color: _nfBg),
+                  )
+                : Container(
+                    key: const ValueKey('hero-no-image'), color: _nfBg),
+          ),
           // Verlauf: links dunkel für Text, Mitte natürlich,
           // rechts möglichst viel Originalbild.
           const DecoratedBox(
@@ -570,33 +617,46 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: _nfText,
-                      fontSize: wide ? 52 : (medium ? 42 : 32),
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -1,
-                      height: 1.02,
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 340),
+                    switchInCurve: Curves.easeOut,
+                    transitionBuilder: (child, animation) =>
+                        FadeTransition(opacity: animation, child: child),
+                    child: Column(
+                      key: ValueKey('hero-text-$title-$overview'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _nfText,
+                            fontSize: wide ? 52 : (medium ? 42 : 32),
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -1,
+                            height: 1.02,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        _metaRow(hero),
+                        if (overview.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            overview,
+                            maxLines: wide ? 3 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFFD9D9D9),
+                              fontSize: 15,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  _metaRow(hero),
-                  if (overview.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    Text(
-                      overview,
-                      maxLines: wide ? 3 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFD9D9D9),
-                        fontSize: 15,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 24),
                   Wrap(
                     spacing: 12,
@@ -714,6 +774,7 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     }
     final quality = hero['quality']?.toString() ?? '';
     final myRating = vm.ratingFor(hero['title']?.toString() ?? '');
+    final mediaType = hero['media_type']?.toString() ?? '';
 
     final parts = <Widget>[];
     void add(Widget w) {
@@ -724,6 +785,21 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
       parts.add(w);
     }
 
+    if (mediaType == 'movie' || mediaType == 'tv') {
+      add(Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: _nfRed.withValues(alpha: 0.16),
+          border: Border.all(color: _nfRed.withValues(alpha: 0.5)),
+          borderRadius: BorderRadius.circular(3),
+        ),
+        child: Text(
+          mediaType == 'tv' ? 'SERIE' : 'FILM',
+          style: const TextStyle(
+              color: _nfText, fontSize: 11.5, fontWeight: FontWeight.w700),
+        ),
+      ));
+    }
     if (rating > 0) {
       add(Row(
         mainAxisSize: MainAxisSize.min,
@@ -817,11 +893,29 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     return out;
   }
 
+  /// Datenquelle des Haupt-Karussells: der Hero-Eintrag des Backends plus
+  /// die Vereinigung ALLER geladenen /home-Abschnitte. Keine kuenstlichen
+  /// Titel, keine 12er-Begrenzung, keine Duplikate (auch nicht ueber
+  /// mehrere Datenchargen hinweg).
   List<Map<String, dynamic>> _fanItems() {
-    return _allItems()
-        .where((it) => (it['poster_url']?.toString() ?? '').isNotEmpty)
-        .take(12)
-        .toList();
+    final out = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    void add(Map<String, dynamic> item) {
+      final key = _itemKey(item);
+      if (key.isEmpty || seen.contains(key)) return;
+      seen.add(key);
+      out.add(item);
+    }
+
+    final heroTile = widget.vm.data?['hero'];
+    if (heroTile is Map) {
+      final h = heroTile.cast<String, dynamic>();
+      if (_matchFilter(h)) add(h);
+    }
+    for (final item in _allItems()) {
+      add(item);
+    }
+    return out;
   }
 
   Widget _fanRow() {
@@ -916,16 +1010,20 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
     final items = _fanItems();
     if (items.isEmpty) return;
     final next = index.clamp(0, items.length - 1);
-    if (next == _fan) {
-      _fanFocus.requestFocus();
-      return;
+    final item = items[next];
+    _hero = next;
+    _fanKey = _itemKey(item);
+    if (next != _fan) {
+      _fanFrom = _fanPosition;
+      _fanTo = next.toDouble();
+      _fan = next;
+      _fanSlide
+        ..reset()
+        ..forward();
     }
-    _fanFrom = _fanPosition;
-    _fanTo = next.toDouble();
-    _fan = next;
-    _fanSlide
-      ..reset()
-      ..forward();
+    // Hero, Quellen und Trailer folgen der neuen Auswahl.
+    if (mounted) setState(() => _selectedHero = item);
+    widget.vm.onHeroChanged(item);
     _fanFocus.requestFocus();
   }
 
@@ -988,12 +1086,9 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: () {
-              if (active) {
-                widget.vm.onOpenDetail(item);
-              } else {
-                // Nachbar klicken -> dieser wird die neue Mitte.
-                _goToFan(index);
-              }
+              // Auswahl setzen UND bestehende Detailfunktion beibehalten.
+              _goToFan(index);
+              widget.vm.onOpenDetail(item);
             },
             child: Container(
               width: w,

@@ -13,11 +13,6 @@ HomeVm _vm({void Function(Map<String, dynamic>)? onOpenDetail}) {
   final titles = List.generate(8, (i) => 'Film $i');
   return HomeVm(
     data: {
-      'hero': {
-        'title': 'Hero',
-        'poster_url': 'https://example.org/hero.jpg',
-        'backdrop_url': 'https://example.org/backdrop.jpg',
-      },
       'sections': [
         {
           'title': 'Beliebt diese Woche',
