@@ -357,9 +357,10 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _heroStage(hero, size, wide, medium),
-                      // Abstand Hero–Karussell: ca. 20–30 px,
-                      // damit Hero und Karussell gleichzeitig deutlich sichtbar sind.
-                      SizedBox(height: 25),
+                      // Abstand Hero–Karussell: 18 px (im requested Range 15–20 px),
+                      // damit Hero und Karussell gleichzeitig sichtbar sind,
+                      // und genug Platz für die unteren Reihen bleibt.
+                      SizedBox(height: 18),
                       // Großes überlappendes Karussell in der Mitte.
                       _fanRow(),
                       // etwas enger: Platz für die unteren Reihen schaffen.
@@ -533,9 +534,9 @@ class _NetflixHomeViewState extends State<NetflixHomeView>
         : null;
     final resumeSecs = vm.positionFor(title);
     final listed = vm.isFavorite(hero);
-    // Hero-Bühne: moderate Reduktion auf ca. 65 % des Viewports
-    // (etwa 5–8 % weniger als zuvor, damit mehr Platz für die Reihen bleibt).
-    final heroH = (size.height * 0.65).clamp(360.0, 780.0);
+    // Hero-Bühne: auf 55–58 vh reduzieren, damit Hero und Posterreihe
+    // gleichzeitig sichtbar sind, ohne dass Cover abgeschnitten werden.
+    final heroH = (size.height * 0.57).clamp(300.0, 700.0);
 
     return SizedBox(
       key: const Key('nf-hero-stage'),
