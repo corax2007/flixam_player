@@ -764,6 +764,27 @@ def _ccapi(action, params):
     return result
 
 
+def _tmdb_search(kind, query, pages=3):
+    """TMDB-Suche fuer VAVOO.TO Filme/Serien mit Suchbegriff (mehrere Seiten)."""
+    from resources.lib.tmdb.api import cTMDB
+    tmdb = cTMDB()
+    out = []
+    media = 'movie' if kind == 'movie' else 'tv'
+    for page in range(1, pages + 1):
+        append = 'query=%s' % quote_plus(query)
+        if page > 1:
+            append += '&page=%d' % page
+        try:
+            data = tmdb._call('search/%s' % media, append)
+        except Exception:
+            break
+        results = data.get('results') if isinstance(data, dict) else None
+        if not isinstance(results, list) or not results:
+            break
+        out.extend([r for r in results if isinstance(r, dict)])
+    return out
+
+
 def _vavoo_list_entries(list_id):
     """Eintraege einer VAVOO.TO-Liste als (Titel, Play-URL, isFolder) Paare.
 
@@ -793,21 +814,16 @@ def _vavoo_list_entries(list_id):
                 entries.append((gname, _url(function="list", id='%s.genre=%s' % (kind, gid)), True))
             return entries
         query = lid.split('.search=', 1)[1] if '.search=' in lid else ''
-        try:
-            results = tmdb._tmdbList('search/%s' % ('movie' if kind == 'movie' else 'tv'), 'results') or []
-        except Exception:
-            results = []
-        results = results if isinstance(results, list) else []
         if query:
             found = []
-            for it in results:
+            for it in _tmdb_search(kind, query):
                 hay = '%s %s' % (str(it.get('title') or it.get('name') or ''), str(it.get('overview') or ''))
                 if query.lower() not in hay.lower():
                     continue
                 year = str(it.get('release_date') or it.get('first_air_date') or '')[:4]
                 label = '%s (%s)' % (it.get('title') or it.get('name') or '', year) if year else (it.get('title') or it.get('name') or '')
                 found.append((label, _url(function="get", id='%s.%s' % (kind, it.get('id'))), False))
-            entries = found
+            return found
         return entries
 
     try:
@@ -905,7 +921,11 @@ def show_genres(params):
 def show_search(params):
     """Such-Liste der VAVOO.TO-Kategorie (Filme oder Serien)."""
     list_id = str(params.getValue('id') or 'movie.search')
-    return _vavoo_add_entries(list_id, "movies" if list_id.startswith('movie') else "tvshows")
+    kind = 'movie' if list_id.startswith('movie') else 'series'
+    query = str(params.getValue('q') or params.getValue('searchterm') or '').strip()
+    if query:
+        list_id = '%s.search=%s' % (kind, query)
+    return _vavoo_add_entries(list_id, "movies" if kind == 'movie' else "tvshows")
 
 
 def _get(params):

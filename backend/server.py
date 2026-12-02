@@ -989,6 +989,12 @@ def addon_search(addon: str = Query("xstream"), q: str = Query(""),
     plugin_url = f"plugin://{addon_id}/"
     if addon == "xstream":
         third = f"{plugin_url}?site=globalSearch&searchterm={quote(q)}"
+    elif addon == "vavoo":
+        # VAVOO.TO-Suche ueber die eigene TMDB-Suche des Addon-Knotens.
+        kid = "series" if (type or "").strip().lower() in (
+            "tv", "serie", "serien") else "movie"
+        third = (f"{plugin_url}?site=vavootv&function=search"
+                 f"&id={kid}.search&q={quote(q)}")
     else:
         third = f"{plugin_url}?action=movies&query={quote(q)}&page=1"
     items = run_addon(addon_id, third)
