@@ -1485,30 +1485,114 @@ class _HomePageState extends State<HomePage> {
       }},
       {'icon': Icons.settings_outlined, 'label': 'Einstellungen', 'tap': null},
     ];
-    return SizedBox(
-      width: 68,
-      child: Container(
+    return Container(
+      width: 92,
+      decoration: BoxDecoration(
         color: surf(context),
-        child: Column(
-          children: [
-            const SizedBox(height: 16),
-            for (final it in items)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: IconButton(
-                  tooltip: it['label'] as String,
-                  icon: Icon(it['icon'] as IconData,
-                      color: it['tap'] == null ? accent(context) : Colors.white70),
-                  onPressed: it['tap'] == null
+        border: Border(
+          right: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+        ),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 20),
+          // Marken-Symbol oben
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  accent(context).withValues(alpha: 0.9),
+                  accent(context).withValues(alpha: 0.45),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: accent(context).withValues(alpha: 0.35),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Icon(Icons.movie_filter_outlined,
+                color: Colors.white.withValues(alpha: 0.95), size: 20),
+          ),
+          const SizedBox(height: 24),
+          for (final it in items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 10),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                decoration: BoxDecoration(
+                  color: it['tap'] == null
+                      ? accent(context).withValues(alpha: 0.14)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  border: it['tap'] == null
+                      ? Border.all(
+                          color: accent(context).withValues(alpha: 0.35))
+                      : null,
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: it['tap'] == null
                       ? null
                       : () async {
                           Navigator.of(context).pop();
                           (it['tap'] as VoidCallback).call();
                         },
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
+                    child: Column(
+                      children: [
+                        Icon(it['icon'] as IconData,
+                            size: 20,
+                            color: it['tap'] == null
+                                ? accent(context)
+                                : Colors.white60),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            it['label'] as String,
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              letterSpacing: 0.2,
+                              color: it['tap'] == null
+                                  ? accent(context)
+                                  : Colors.white54,
+                              fontWeight: it['tap'] == null
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-          ],
-        ),
+            ),
+          const Spacer(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              'FLIXAM',
+              style: TextStyle(
+                fontSize: 10,
+                letterSpacing: 2.4,
+                fontWeight: FontWeight.w700,
+                color: Colors.white.withValues(alpha: 0.25),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1516,49 +1600,203 @@ class _HomePageState extends State<HomePage> {
   Widget _settingsSwitch(String label, bool value, Future<void> Function(bool) onChanged,
       {String? hint}) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(fontSize: 14)),
-                if (hint != null)
-                  Text(hint,
-                      style: const TextStyle(fontSize: 10, color: Colors.white54)),
-              ],
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label,
+                      style: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  if (hint != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(hint,
+                          style: const TextStyle(
+                              fontSize: 10.5, color: Colors.white54)),
+                    ),
+                ],
+              ),
             ),
+            const SizedBox(width: 12),
+            CupertinoSwitch(
+              value: value,
+              activeTrackColor: accent(context),
+              onChanged: (v) async {
+                await onChanged(v);
+                settingsRevision.value++;
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _settingsCard({required String title, required Widget child, IconData? icon}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: surf(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.22),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
           ),
-          CupertinoSwitch(
-            value: value,
-            onChanged: (v) async {
-              await onChanged(v);
-              settingsRevision.value++;
-            },
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (icon != null)
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(9),
+                    color: accent(context).withValues(alpha: 0.14),
+                  ),
+                  child: Icon(icon, size: 17, color: accent(context)),
+                ),
+              if (icon != null) const SizedBox(width: 10),
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2)),
+            ],
           ),
+          const SizedBox(height: 6),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.06)),
+          const SizedBox(height: 14),
+          child,
         ],
       ),
     );
   }
 
-  Widget _settingsCard({required String title, required Widget child}) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surf(context),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 12),
-          child,
-        ],
+  /// Moderne Auswahliste für Design-Optionen (Häkchen, Glow, Beschreibung).
+  Widget _settingsOptionRow({
+    required bool selected,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          gradient: selected
+              ? LinearGradient(
+                  colors: [
+                    accent(context).withValues(alpha: 0.16),
+                    accent(context).withValues(alpha: 0.06),
+                  ],
+                )
+              : null,
+          color: selected ? null : Colors.white.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected
+                ? accent(context).withValues(alpha: 0.65)
+                : Colors.white.withValues(alpha: 0.08),
+            width: selected ? 1.4 : 1,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: accent(context).withValues(alpha: 0.18),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        accent(context).withValues(alpha: selected ? 0.95 : 0.55),
+                        accent(context).withValues(alpha: 0.2),
+                      ],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.10),
+                    ),
+                  ),
+                  child: Icon(
+                    selected ? Icons.check_rounded : Icons.circle_outlined,
+                    size: 18,
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: const Color(0xFFF3EFEA),
+                          fontSize: 13.5,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: selected
+                              ? accent(context).withValues(alpha: 0.85)
+                              : const Color(0xFF9A9287),
+                          fontSize: 10.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: selected ? 1 : 0,
+                  child: Icon(Icons.verified_rounded,
+                      color: accent(context), size: 19),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1570,10 +1808,12 @@ class _HomePageState extends State<HomePage> {
           children: [
             _settingsCard(
               title: Platform.isAndroid ? 'Filter' : 'Suche & Filter',
+              icon: Icons.search_rounded,
               child: _settingsFilters(),
             ),
             _settingsCard(
               title: 'Layout',
+              icon: Icons.dashboard_customize_outlined,
               child: Row(
                 children: [
                   for (var i = 0; i < flixamLayouts.length; i++) ...[
@@ -1595,6 +1835,7 @@ class _HomePageState extends State<HomePage> {
             ),
             _settingsCard(
               title: 'Design',
+              icon: Icons.palette_outlined,
               child: Row(
                 children: [
                   for (var i = 0; i < flixamDesigns.length; i++) ...[
@@ -1617,6 +1858,7 @@ class _HomePageState extends State<HomePage> {
             ),
             _settingsCard(
               title: 'Detailansicht-Design',
+              icon: Icons.dashboard_outlined,
               child: Column(
                 children: [
                   for (final entry in [
@@ -1625,79 +1867,23 @@ class _HomePageState extends State<HomePage> {
                     [2, 'Minimal', 'Kompakt, wenige Leerräume'],
                     [3, 'Glass Premium', 'Glasmorphism mit dezentem Blur'],
                   ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: InkWell(
-                        onTap: () async {
-                          setState(() =>
-                              appSettings.detailDesign = entry[0] as int);
-                          await appSettings.save();
-                          settingsRevision.value++;
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: appSettings.detailDesign == entry[0]
-                                ? const Color(0xFFD4AF6E).withValues(alpha: 0.16)
-                                : const Color(0xFF171512),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: appSettings.detailDesign == entry[0]
-                                  ? const Color(0xFFD4AF6E)
-                                  : const Color(0x29D4AF6E),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      const Color(0xFFD4AF6E).withValues(alpha: 0.7),
-                                      const Color(0xFF0E0D0B),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry[1] as String,
-                                      style: const TextStyle(
-                                        color: Color(0xFFF3EFEA),
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      entry[2] as String,
-                                      style: const TextStyle(
-                                        color: Color(0xFF9A9287),
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (appSettings.detailDesign == entry[0])
-                                const Icon(Icons.check_circle,
-                                    color: Color(0xFFD4AF6E), size: 18),
-                            ],
-                          ),
-                        ),
-                      ),
+                    _settingsOptionRow(
+                      selected: appSettings.detailDesign == entry[0],
+                      title: entry[1] as String,
+                      subtitle: entry[2] as String,
+                      onTap: () async {
+                        setState(() =>
+                            appSettings.detailDesign = entry[0] as int);
+                        await appSettings.save();
+                        settingsRevision.value++;
+                      },
                     ),
                 ],
               ),
             ),
             _settingsCard(
               title: 'Home-Design',
+              icon: Icons.home_work_outlined,
               child: Column(
                 children: [
                   for (final entry in [
@@ -1710,73 +1896,16 @@ class _HomePageState extends State<HomePage> {
                       [4, 'Netflix', 'Rotes Akzent-Design mit großem Titel-Hero'],
                     [5, 'Card Mode', 'Sammelkarten-Oberfläche mit 3D-Flip'],
                   ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: InkWell(
-                        onTap: () async {
-                          setState(() =>
-                              appSettings.homeDesign = entry[0] as int);
-                          await appSettings.save();
-                          settingsRevision.value++;
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: appSettings.homeDesign == entry[0]
-                                ? const Color(0xFFD4AF6E).withValues(alpha: 0.16)
-                                : const Color(0xFF171512),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: appSettings.homeDesign == entry[0]
-                                  ? const Color(0xFFD4AF6E)
-                                  : const Color(0x29D4AF6E),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      const Color(0xFFD4AF6E).withValues(alpha: 0.7),
-                                      const Color(0xFF0E0D0B),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      entry[1] as String,
-                                      style: const TextStyle(
-                                        color: Color(0xFFF3EFEA),
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      entry[2] as String,
-                                      style: const TextStyle(
-                                        color: Color(0xFF9A9287),
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (appSettings.homeDesign == entry[0])
-                                const Icon(Icons.check_circle,
-                                    color: Color(0xFFD4AF6E), size: 18),
-                            ],
-                          ),
-                        ),
-                      ),
+                    _settingsOptionRow(
+                      selected: appSettings.homeDesign == entry[0],
+                      title: entry[1] as String,
+                      subtitle: entry[2] as String,
+                      onTap: () async {
+                        setState(() =>
+                            appSettings.homeDesign = entry[0] as int);
+                        await appSettings.save();
+                        settingsRevision.value++;
+                      },
                     ),
                 ],
               ),
@@ -1788,6 +1917,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             _settingsCard(
               title: 'Verfügbarkeit',
+              icon: Icons.verified_user_outlined,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1820,6 +1950,7 @@ class _HomePageState extends State<HomePage> {
             ),
             _settingsCard(
               title: 'Quellen',
+              icon: Icons.folder_special_outlined,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1860,6 +1991,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             _settingsCard(
               title: 'Wiedergabe',
+              icon: Icons.play_circle_outline_rounded,
               child: Column(
                 children: [
                   _settingsSwitch(
@@ -2134,6 +2266,14 @@ class _HomePageState extends State<HomePage> {
     final tabNames = [
       'Allgemein', 'Anbieter', 'Player', 'Netzwerk', 'Cache', 'Erweitert'
     ];
+    final tabIcons = [
+      Icons.tune_rounded,
+      Icons.dns_outlined,
+      Icons.play_circle_outline_rounded,
+      Icons.wifi_tethering_rounded,
+      Icons.cleaning_services_outlined,
+      Icons.manage_search_rounded,
+    ];
     return ValueListenableBuilder<int>(
       valueListenable: settingsRevision,
       builder: (context, revision, _) => Scaffold(
@@ -2144,71 +2284,172 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: Column(
               children: [
+                // Moderne Kopfzeile mit Verlauf und Glas-Effekt
                 Container(
-                  height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  height: 74,
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
                   decoration: BoxDecoration(
-                    color: surf(context),
-                    borderRadius: const BorderRadius.only(
-                      bottomLeft: Radius.circular(16),
-                      bottomRight: Radius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        d.accent.withValues(alpha: 0.20),
+                        d.accent.withValues(alpha: 0.06),
+                        surf(context),
+                      ],
+                    ),
+                    border: Border(
+                      bottom:
+                          BorderSide(color: Colors.white.withValues(alpha: 0.07)),
                     ),
                   ),
                   child: Row(
                     children: [
-                      Text('XStream',
-                          style: TextStyle(
-                              color: d.accent,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800)),
-                      Expanded(
-                        child: Center(
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          color: d.accent.withValues(alpha: 0.16),
+                          border: Border.all(
+                            color: d.accent.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Icon(Icons.settings_rounded,
+                            size: 20, color: d.accent),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Einstellungen',
+                              style: TextStyle(
+                                  color: d.accent,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.2)),
+                          const SizedBox(height: 2),
+                          Text('FLIXAM · Anpassung & Konfiguration',
+                              style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.45),
+                                  fontSize: 11,
+                                  letterSpacing: 0.3)),
+                        ],
+                      ),
+                      const Spacer(),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.08)),
+                        ),
+                        child: IconButton(
+                          tooltip: 'Schließen',
+                          icon: Icon(Icons.close_rounded,
+                              size: 20,
+                              color: Colors.white.withValues(alpha: 0.7)),
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Moderne Segment-Leiste mit animiertem Indikator
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 900),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.04),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.07)),
+                          ),
                           child: Row(
-                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.settings_outlined,
-                                  size: 20, color: d.accent),
-                              const SizedBox(width: 8),
-                              const Text('Einstellungen',
-                                  style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700)),
+                              for (var i = 0; i < tabNames.length; i++)
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 3),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 240),
+                                    curve: Curves.easeOutCubic,
+                                    decoration: BoxDecoration(
+                                      color: settingsTab == i
+                                          ? d.accent.withValues(alpha: 0.16)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: settingsTab == i
+                                          ? Border.all(
+                                              color: d.accent
+                                                  .withValues(alpha: 0.45))
+                                          : null,
+                                      boxShadow: settingsTab == i
+                                          ? [
+                                              BoxShadow(
+                                                color: d.accent
+                                                    .withValues(alpha: 0.18),
+                                                blurRadius: 12,
+                                                offset: const Offset(0, 4),
+                                              ),
+                                            ]
+                                          : null,
+                                    ),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(12),
+                                      onTap: () {
+                                        setState(() => settingsTab = i);
+                                        settingsRevision.value++;
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 9),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(tabIcons[i],
+                                                size: 16,
+                                                color: settingsTab == i
+                                                    ? d.accent
+                                                    : Colors.white54),
+                                            const SizedBox(width: 7),
+                                            Text(
+                                              tabNames[i],
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: settingsTab == i
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                                color: settingsTab == i
+                                                    ? Colors.white
+                                                    : Colors.white60,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Schließen',
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 18),
-                      for (var i = 0; i < tabNames.length; i++) ...[
-                        ChoiceChip(
-                          label: Text(tabNames[i]),
-                          selected: settingsTab == i,
-                          onSelected: (_) {
-                            setState(() => settingsTab = i);
-                            settingsRevision.value++;
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 14),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 900),
